@@ -1,71 +1,128 @@
-"""Weboberfläche ohne Modelle: nur Schlange, Uploads und Ergebnisansicht."""
+"""Web UI without models: queue, uploads, result pages and the request guards."""
 
 import json
 
 import pytest
 
 pytest.importorskip("fastapi")
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from unsaid import warteschlange as ws  # noqa: E402
-from unsaid.web import app  # noqa: E402
+from unsaid import jobs
+from unsaid.web import app
+
+H = {"X-Unsaid": "1"}
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("UNSAID_AUS", str(tmp_path / "aus"))
-    return TestClient(app())
+    monkeypatch.setenv("UNSAID_OUTPUT", str(tmp_path / "out"))
+    return TestClient(app(), base_url="http://localhost")
 
 
-def test_seite_und_links(client):
-    assert "Links einwerfen" in client.get("/").text
-    r = client.post("/api/links", json={"text": "schau https://vm.tiktok.com/abc/ und https://vm.tiktok.com/abc/"})
-    assert r.json() == {"neu": 1, "schon_da": 1}
-    assert client.post("/api/links", json={"text": "kein Link"}).status_code == 400
+def test_page_and_links(client):
+    r = client.get("/")
+    assert "Add links" in r.text and "script-src 'self'" in r.headers["content-security-policy"]
+    text = "see https://vm.tiktok.com/abc/ and https://vm.tiktok.com/abc/"
+    r = client.post("/api/links", json={"text": text}, headers=H)
+    assert r.json() == {"new": 1, "already_queued": 1}
+    assert client.post("/api/links", json={"text": "no link"}, headers=H).status_code == 400
     d = client.get("/api/status").json()
-    assert d["zaehler"]["offen"] == 1 and d["auftraege"][0]["eingabe"] == "https://vm.tiktok.com/abc/"
+    assert d["counts"]["pending"] == 1 and d["jobs"][0]["input"] == "https://vm.tiktok.com/abc/"
 
 
-def test_upload_als_folien_und_einzeln(client, tmp_path):
-    dateien = [("dateien", ("01.png", b"x", "image/png")), ("dateien", ("../../02.png", b"y", "image/png"))]
-    assert client.post("/api/dateien?als_folien=true", files=dateien).json()["neu"] == 1
-    eintrag = client.get("/api/status").json()["auftraege"][0]["eingabe"]
-    assert sorted(p.name for p in (tmp_path / "home" / "uploads").glob("*/*")) == ["01.png", "02.png"]
-    assert eintrag.startswith(str(tmp_path / "home" / "uploads"))
-    assert client.post("/api/dateien", files=dateien).json()["neu"] == 2
-    boese = [("dateien", ("x.exe", b"x", "application/octet-stream"))]
-    assert client.post("/api/dateien", files=boese).status_code == 400
+def test_changes_need_the_page_header(client):
+    assert client.post("/api/links", json={"text": "https://a.example/1"}).status_code == 403
+    evil = {**H, "Origin": "https://evil.example"}
+    assert client.post("/api/links", json={"text": "https://a.example/1"}, headers=evil).status_code == 403
+    same = {**H, "Origin": "http://localhost"}
+    assert client.post("/api/links", json={"text": "https://a.example/1"}, headers=same).status_code == 200
 
 
-def test_ergebnis_ansicht_escaped(client, tmp_path):
-    aus = tmp_path / "aus"
-    aus.mkdir(exist_ok=True)
-    (aus / "v-1.md").write_text("# <script>alert(1)</script>", "utf-8")
-    (aus / "v-1.json").write_text(json.dumps({"meta": {"beschreibung": "Titel"}}), "utf-8")
-    q = ws.Warteschlange()
+def test_unknown_host_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    c = TestClient(app(), base_url="http://attacker.example")
+    assert c.get("/api/status").status_code == 421
+
+
+def test_password(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UNSAID_PASSWORD", "s3cret")
+    c = TestClient(app(), base_url="http://localhost")
+    assert c.get("/").status_code == 401
+    assert c.get("/", auth=("x", "wrong")).status_code == 401
+    assert c.get("/", auth=("x", "s3cret")).status_code == 200
+
+
+def test_upload_as_slides_and_single(client, tmp_path):
+    files = [
+        ("files", ("01.png", b"x", "image/png")),
+        ("files", ("../../02.png", b"y", "image/png")),
+        ("files", ("01.png", b"z", "image/png")),
+    ]
+    assert client.post("/api/files?as_slides=true", files=files, headers=H).json()["new"] == 1
+    entry = client.get("/api/status").json()["jobs"][0]["input"]
+    names = sorted(p.name for p in (tmp_path / "home" / "uploads").glob("*/*"))
+    assert names == ["01-1.png", "01.png", "02.png"]
+    assert "/" not in entry  # local paths are not shown in full
+    assert client.post("/api/files", files=files, headers=H).json()["new"] == 3
+    bad = [("files", ("x.exe", b"x", "application/octet-stream"))]
+    assert client.post("/api/files", files=bad, headers=H).status_code == 415
+
+
+def test_result_page_is_escaped(client, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    (out / "v-1.md").write_text(
+        "# <script>alert(1)</script>\n\n## Only on screen\n\n- <b>x</b>\n\n"
+        'Source: https://a.example/"onmouseover=alert(1)',
+        "utf-8",
+    )
+    (out / "v-1.json").write_text(json.dumps({"meta": {"description": "Title"}}), "utf-8")
+    q = jobs.Queue()
     q.add(["https://x/1"])
-    q.setze(1, zustand="fertig", ergebnis=str(aus / "v-1.md"))
-    html = client.get("/ergebnis/1").text
+    q.update(1, state="done", result=str(out / "v-1.md"))
+    html = client.get("/results/1").text
     assert "&lt;script&gt;" in html and "<script>alert" not in html
-    assert client.get("/ergebnis/1.json").json()["meta"]["beschreibung"] == "Titel"
-    assert client.get("/api/status").json()["auftraege"][0]["titel"] == "Titel"
+    assert "<mark>&lt;b&gt;x&lt;/b&gt;</mark>" in html and '"onmouseover' not in html
+    assert client.get("/results/1.json").json()["meta"]["description"] == "Title"
+    assert client.get("/api/status").json()["jobs"][0]["title"] == "Title"
     assert client.get("/export.zip").content[:2] == b"PK"
 
 
-def test_ergebnis_ausserhalb_wird_abgelehnt(client, tmp_path):
-    fremd = tmp_path / "fremd.md"
-    fremd.write_text("geheim", "utf-8")
-    q = ws.Warteschlange()
+def test_result_outside_output_refused(client, tmp_path):
+    other = tmp_path / "other.md"
+    other.write_text("secret", "utf-8")
+    q = jobs.Queue()
     q.add(["https://x/1"])
-    q.setze(1, zustand="fertig", ergebnis=str(fremd))
-    assert client.get("/ergebnis/1").status_code == 404
+    q.update(1, state="done", result=str(other))
+    assert client.get("/results/1").status_code == 404
 
 
-def test_entfernen(client):
-    client.post("/api/links", json={"text": "https://x/1 https://x/2"})
-    q = ws.Warteschlange()
-    q.naechster()  # 1 läuft
-    assert client.delete("/api/auftrag/1").status_code == 409
-    assert client.delete("/api/auftrag/2").json() == {"ok": True}
-    assert client.delete("/api/auftrag/99").status_code == 409
+def test_remove(client):
+    client.post("/api/links", json={"text": "https://x/1 https://x/2"}, headers=H)
+    jobs.Queue().next()  # 1 is running
+    assert client.delete("/api/jobs/1", headers=H).status_code == 409
+    assert client.delete("/api/jobs/2", headers=H).json() == {"ok": True}
+    assert client.delete("/api/jobs/99", headers=H).status_code == 409
+
+
+def test_slide_set_must_be_images(client):
+    mixed = [("files", ("01.png", b"x", "image/png")), ("files", ("clip.mp4", b"y", "video/mp4"))]
+    assert client.post("/api/files?as_slides=true", files=mixed, headers=H).status_code == 400
+    sounds = [
+        ("files", ("01.png", b"x", "image/png")),
+        ("files", ("a.mp3", b"y", "audio/mpeg")),
+        ("files", ("b.mp3", b"z", "audio/mpeg")),
+    ]
+    assert client.post("/api/files?as_slides=true", files=sounds, headers=H).status_code == 400
+
+
+def test_remove_deletes_the_upload(client, tmp_path):
+    files = [("files", ("a.png", b"x", "image/png")), ("files", ("b.png", b"y", "image/png"))]
+    client.post("/api/files", files=files, headers=H)
+    uploads = tmp_path / "home" / "uploads"
+    assert client.delete("/api/jobs/1", headers=H).json() == {"ok": True}
+    assert sorted(p.name for p in uploads.glob("*/*")) == ["b.png"]
+    assert client.delete("/api/jobs/2", headers=H).json() == {"ok": True}
+    assert not any(uploads.iterdir())

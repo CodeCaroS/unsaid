@@ -1,48 +1,66 @@
-# Start:   docker compose up -d --build
-# Öffnen:  http://localhost:8080
-# Stopp:   docker compose down        (Schlange, Modelle und Ergebnisse bleiben erhalten)
+# Start:  docker compose up -d --build
+# Open:   http://localhost:8080
+# Stop:   docker compose down        (queue, models and results are kept)
+#
+# Settings: copy .env.example to .env.
+
+x-hardening: &hardening
+  image: unsaid:latest
+  read_only: true                  # nothing outside the volumes below can be changed
+  tmpfs:
+    - /tmp:size=512m
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  init: true                       # forwards docker stop to the app, so a running job is put back cleanly
+  stop_grace_period: 20s
+  environment: &env
+    UNSAID_PASSWORD: ${UNSAID_PASSWORD:-}
+    UNSAID_WEB_HOSTS: ${UNSAID_WEB_HOSTS:-localhost,127.0.0.1,[::1]}
+    UNSAID_ALLOWED_HOSTS: ${UNSAID_ALLOWED_HOSTS:-}
+    UNSAID_MAX_DOWNLOAD_MB: ${UNSAID_MAX_DOWNLOAD_MB:-500}
+    UNSAID_MAX_DURATION: ${UNSAID_MAX_DURATION:-3600}
+    UNSAID_ALLOW_PRIVATE: ${UNSAID_ALLOW_PRIVATE:-0}
+    UNSAID_ALLOW_GENERIC: ${UNSAID_ALLOW_GENERIC:-0}
 
 services:
   web:
+    <<: *hardening
     build: .
-    image: unsaid:latest
     command: ["unsaid-web", "--host", "0.0.0.0", "--port", "8080"]
     ports:
-      # nur auf diesem Rechner erreichbar; die Oberfläche hat kein Passwort
-      - "127.0.0.1:${UNSAID_PORT:-8080}:8080"
+      # only reachable from this computer; see the README before changing this
+      - "${UNSAID_BIND:-127.0.0.1}:${UNSAID_PORT:-8080}:8080"
     volumes:
-      - daten:/data
-      - ./ergebnisse:/ergebnisse
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/gesund')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
+      - data:/data
+      - ./results:/results:ro      # the UI only reads results
+    pids_limit: 100
+    mem_limit: 512m
 
   worker:
-    image: unsaid:latest
+    <<: *hardening
     depends_on:
-      - web
+      web:
+        condition: service_started
     command:
       - unsaid-queue
       - run
       - --watch
-      - --aus
-      - /ergebnisse
-      - --modell
-      - ${UNSAID_MODELL:-large-v3-turbo}
+      - --out
+      - /results
+      - --model
+      - ${UNSAID_MODEL:-large-v3-turbo}
+    healthcheck:
+      disable: true
     volumes:
-      - daten:/data
-      - modelle:/cache
-      - ./ergebnisse:/ergebnisse
-    restart: unless-stopped
-    # Whisper und OCR brauchen viel Speicher; in Docker Desktop mindestens 6 GB RAM einstellen
-    deploy:
-      resources:
-        limits:
-          memory: ${UNSAID_RAM:-6g}
+      - data:/data
+      - models:/cache
+      - ./results:/results
+    pids_limit: 300
+    # Whisper and OCR need memory; give Docker Desktop at least 6 GB
+    mem_limit: ${UNSAID_MEMORY:-6g}
 
 volumes:
-  daten:    # Warteschlange (SQLite), geladene Videos, Uploads
-  modelle:  # Whisper-Modell (gut 1,5 GB, wird beim ersten Video geladen) und Ergebnis-Cache
+  data:    # queue (SQLite), downloaded videos, uploads
+  models:  # Whisper model (about 1.5 GB, downloaded with the first video) and the result cache

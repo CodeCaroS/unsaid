@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Kind of input
+      description: For example "TikTok photo post", "YouTube Short", "uploaded .mov". Please don't paste private links.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the footer of the web UI, or `unsaid --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How do you run it?
+      options: [Docker on Windows, Docker on macOS, Docker on Linux, Without Docker]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant part of `docker compose logs worker`.
+      render: text

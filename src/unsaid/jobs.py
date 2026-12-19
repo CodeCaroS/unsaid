@@ -1,0 +1,525 @@
+"""Job queue: collect links and files, download and process them one after another.
+
+    unsaid-queue add https://www.tiktok.com/@user/video/… https://youtu.be/…   # or text with links on stdin: add -
+    unsaid-queue status
+    unsaid-queue run            # process everything pending
+    unsaid-queue run --watch    # then keep waiting for new jobs
+    unsaid-queue retry          # try failed jobs again
+
+The queue is a SQLite file. New links can be added at any time, also while `run` is going, and
+`run` can simply be restarted after an interruption: it continues where it left off.
+Photo posts (TikTok photo slides) are downloaded as a folder of images plus sound and read as slides.
+
+Download limits (environment variables):
+    UNSAID_MAX_DOWNLOAD_MB    largest file to download, default 500
+    UNSAID_MAX_DURATION       longest video in seconds, default 3600
+    UNSAID_ALLOW_GENERIC      "1" also downloads from sites yt-dlp has no extractor for (any direct media link)
+See net.py for the host rules.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import sqlite3
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import ClassVar
+from urllib.parse import urlsplit
+
+from .net import UnsafeURL, check_url, open_url
+
+STATES = ("pending", "running", "done", "failed", "duplicate")
+MAX_ATTEMPTS = 3
+_URL = re.compile(r"https?://[^\s<>\"')\]]+")
+_TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokv.com")
+
+
+def home() -> Path:
+    return Path(os.environ.get("UNSAID_HOME", Path.home() / ".local" / "share" / "unsaid"))
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+@dataclass
+class Job:
+    id: int
+    input: str
+    state: str
+    attempts: int
+    media: str | None
+    result: str | None
+    error: str | None
+
+
+class Queue:
+    def __init__(self, db: Path | None = None):
+        self.db = db or home() / "queue.db"
+        self.db.parent.mkdir(parents=True, exist_ok=True)
+        # check_same_thread=False: the web UI may open and use a connection on different worker threads,
+        # but never from two threads at once
+        self.con = sqlite3.connect(self.db, timeout=30, isolation_level=None, check_same_thread=False)
+        self.con.execute("PRAGMA journal_mode=WAL")
+        self.con.execute(
+            """CREATE TABLE IF NOT EXISTS jobs (
+                id INTEGER PRIMARY KEY,
+                input TEXT NOT NULL UNIQUE,
+                key TEXT UNIQUE,                  -- e.g. tiktok:7720426023405260040, catches duplicates
+                state TEXT NOT NULL DEFAULT 'pending',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                media TEXT, result TEXT, error TEXT,
+                position REAL NOT NULL,           -- processing order; a retried job moves to the end
+                created REAL NOT NULL, updated REAL NOT NULL)"""
+        )
+        self.con.execute("CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (state, position)")
+
+    def close(self) -> None:
+        self.con.close()
+
+    def __enter__(self) -> Queue:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # ------------------------------------------------------------ fill and read
+
+    def add(self, inputs: list[str]) -> tuple[int, int]:
+        """Adds links or file paths. Returns (new, already queued)."""
+        new = 0
+        given = [x.strip() for x in inputs if x.strip()]
+        for x in given:
+            if not x.startswith(("http://", "https://")):
+                x = str(Path(x).expanduser().resolve())
+            now = time.time()
+            cur = self.con.execute(
+                "INSERT OR IGNORE INTO jobs (input, position, created, updated) VALUES (?, ?, ?, ?)", (x, now, now, now)
+            )
+            new += cur.rowcount
+        return new, len(given) - new
+
+    _COLS: ClassVar[str] = "id, input, state, attempts, media, result, error"
+
+    def jobs(self, state: str | None = None) -> list[Job]:
+        sql, args = f"SELECT {self._COLS} FROM jobs", ()
+        if state:
+            sql, args = sql + " WHERE state = ?", (state,)
+        return [Job(*r) for r in self.con.execute(sql + " ORDER BY id", args)]
+
+    def get(self, i: int) -> Job | None:
+        r = self.con.execute(f"SELECT {self._COLS} FROM jobs WHERE id = ?", (i,)).fetchone()
+        return Job(*r) if r else None
+
+    def counts(self) -> dict[str, int]:
+        z = {k: 0 for k in STATES}
+        for state, n in self.con.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state"):
+            z[state] = n
+        return z
+
+    # ------------------------------------------------------------ processing
+
+    def next(self) -> Job | None:
+        """Takes the next pending job and marks it running (safe with several workers)."""
+        self.con.execute("BEGIN IMMEDIATE")
+        try:
+            r = self.con.execute("SELECT id FROM jobs WHERE state = 'pending' ORDER BY position, id LIMIT 1").fetchone()
+            if not r:
+                self.con.execute("COMMIT")
+                return None
+            self.con.execute(
+                "UPDATE jobs SET state = 'running', attempts = attempts + 1, updated = ? WHERE id = ?",
+                (time.time(), r[0]),
+            )
+            self.con.execute("COMMIT")
+        except BaseException:
+            self.con.execute("ROLLBACK")
+            raise
+        return self.get(r[0])
+
+    _FIELDS: ClassVar[set[str]] = {"state", "attempts", "media", "result", "error", "key"}
+
+    def update(self, i: int, **fields) -> None:
+        if unknown := set(fields) - self._FIELDS:
+            raise ValueError(f"unknown fields: {unknown}")
+        fields["updated"] = time.time()
+        cols = ", ".join(f"{k} = ?" for k in fields)
+        self.con.execute(f"UPDATE jobs SET {cols} WHERE id = ?", (*fields.values(), i))
+
+    def remember_key(self, i: int, key: str) -> bool:
+        """False if the same content is already queued under another link."""
+        try:
+            self.update(i, key=key)
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    def recover(self) -> int:
+        """Reopens jobs left running by an interrupted worker."""
+        return self.con.execute(
+            "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0) WHERE state = 'running'"
+        ).rowcount
+
+    def remove(self, i: int) -> bool:
+        """Deletes a job that is not running. Result files stay where they are."""
+        return self.con.execute("DELETE FROM jobs WHERE id = ? AND state != 'running'", (i,)).rowcount == 1
+
+    def retry(self) -> int:
+        return self.con.execute(
+            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL WHERE state = 'failed'"
+        ).rowcount
+
+    def move_to_end(self, i: int) -> None:
+        self.con.execute("UPDATE jobs SET position = ? WHERE id = ?", (time.time(), i))
+
+
+# ---------------------------------------------------------------- downloading
+
+
+def links_in_text(text: str) -> list[str]:
+    return [u.rstrip(".,;:!?") for u in _URL.findall(text)]
+
+
+def _tiktok_id(url: str) -> str | None:
+    m = re.search(r"tiktok\.com/@[^/]+/(?:video|photo)/(\d+)", url)
+    return m.group(1) if m else None
+
+
+def _is_tiktok(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _TIKTOK_HOSTS)
+
+
+def _resolve_short_link(url: str) -> str:
+    """Follows short links like vm.tiktok.com without loading the page."""
+    final, _ = open_url(url, method="HEAD")
+    return final
+
+
+def _ytdlp_options(target: Path, **extra) -> dict:
+    max_mb = _env_int("UNSAID_MAX_DOWNLOAD_MB", 500)
+    max_s = _env_int("UNSAID_MAX_DURATION", 3600)
+
+    def too_long(info, *, incomplete=False):
+        d = info.get("duration")
+        return f"longer than {max_s} s" if d and d > max_s else None
+
+    opts = {
+        "outtmpl": str(target / "%(id)s.%(ext)s"),
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,  # a video link inside a playlist means just that video
+        "max_filesize": max_mb * 1024 * 1024,
+        "match_filter": too_long,
+        "restrictfilenames": True,
+        "socket_timeout": 30,
+    }
+    if os.environ.get("UNSAID_ALLOW_GENERIC") != "1":
+        # Only sites yt-dlp knows. The generic extractor would fetch any URL as a file.
+        opts["allowed_extractors"] = ["default", "-generic"]
+    opts.update(extra)
+    return opts
+
+
+def download(url: str, target: Path) -> tuple[Path, str]:
+    """Downloads a link into `target`. Returns (file or slide folder, content key)."""
+    check_url(url)
+    target.mkdir(parents=True, exist_ok=True)
+    real = _resolve_short_link(url) if re.match(r"https?://(vm|vt)\.tiktok\.com/", url) else url
+    tid = _tiktok_id(real)
+    if tid and "/photo/" in real:
+        return _download_photos(real, tid, target), f"tiktok:{tid}"
+    import yt_dlp
+
+    with yt_dlp.YoutubeDL(_ytdlp_options(target, writeinfojson=True)) as ydl:
+        try:
+            info = ydl.extract_info(real, download=False)
+        except yt_dlp.utils.DownloadError as ex:
+            if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
+                raise
+            raise UnsafeURL(
+                "no supported video at this link (set UNSAID_ALLOW_GENERIC=1 to allow direct media links)"
+            ) from ex
+        if info.get("_type") in ("playlist", "multi_video"):
+            raise UnsafeURL("playlists and channels are not processed; add the single video links instead")
+        info = ydl.process_ie_result(info, download=True)
+        done = info.get("requested_downloads") or []
+        file = Path(done[0]["filepath"]) if done else Path(ydl.prepare_filename(info))
+        if not file.exists():
+            raise RuntimeError("nothing was downloaded (larger or longer than the limits?)")
+    key = f"{info.get('extractor_key', 'web').lower()}:{info.get('id')}"
+    return file, key
+
+
+def _download_photos(url: str, tid: str, target: Path) -> Path:
+    """TikTok photo slides: images from the page data, sound via yt-dlp. Results in a slide folder."""
+    folder = target / tid
+    folder.mkdir(exist_ok=True)
+    video_url = url.split("?")[0].replace("/photo/", "/video/")
+    if not _is_tiktok(video_url):
+        raise UnsafeURL("photo posts are only supported on tiktok.com")
+    _, html = open_url(video_url, max_bytes=20 * 1024 * 1024)
+    m = re.search(r'id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>', html.decode("utf-8", "replace"), re.S)
+    if not m:
+        raise RuntimeError("page data of the photo post not found")
+    scope = json.loads(m.group(1)).get("__DEFAULT_SCOPE__", {})
+    detail = scope.get("webapp.video-detail") or scope.get("webapp.reflow.video.detail")
+    if not detail:
+        raise RuntimeError("photo post without details (private or deleted?)")
+    item = detail["itemInfo"]["itemStruct"]
+    images = item.get("imagePost", {}).get("images", [])[:100]
+    if not images:
+        raise RuntimeError("photo post without images")
+    for n, img in enumerate(images, 1):
+        sources = [q for q in img.get("imageURL", {}).get("urlList", []) if _is_tiktok(q)]
+        last: Exception | None = None
+        for q in sources:
+            try:
+                _, data = open_url(q, max_bytes=30 * 1024 * 1024)
+                (folder / f"{n:02d}.jpg").write_bytes(data)
+                break
+            except Exception as ex:  # noqa: BLE001 - try the next mirror
+                last = ex
+        else:
+            raise RuntimeError(f"image {n} could not be downloaded: {last}")
+    (folder / f"{tid}.info.json").write_text(
+        json.dumps(
+            {
+                "id": tid,
+                "webpage_url": url.split("?")[0],
+                "uploader": item.get("author", {}).get("uniqueId"),
+                "description": item.get("desc"),
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        "utf-8",
+    )
+    try:  # the sound of photo posts is often just music; without it, OCR is enough
+        import yt_dlp
+
+        with yt_dlp.YoutubeDL(_ytdlp_options(folder, outtmpl=str(folder / "sound.%(ext)s"), format="audio")) as ydl:
+            ydl.download([video_url])
+    except Exception:  # noqa: BLE001
+        pass
+    return folder
+
+
+# ---------------------------------------------------------------- overview
+
+
+def title(j: Job) -> str:
+    """First line of the caption from the result or the yt-dlp info, else empty."""
+    candidates = []
+    if j.result:
+        candidates.append(Path(j.result).with_suffix(".json"))
+    if j.media:
+        m = Path(j.media)
+        candidates += sorted(m.glob("*.info.json")) if m.is_dir() else [m.with_suffix(".info.json")]
+    for c in candidates:
+        try:
+            d = json.loads(c.read_text("utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        text = (d.get("meta", {}).get("description") or d.get("description") or d.get("title") or "").strip()
+        if text:
+            line = re.sub(r"\s+#\S+", "", text.splitlines()[0]).strip()
+            return line[:110] + ("…" if len(line) > 110 else "")
+    return ""
+
+
+_HEADINGS = (
+    ("running", "Running"),
+    ("failed", "Failed"),
+    ("pending", "Waiting"),
+    ("done", "Done"),
+    ("duplicate", "Duplicates"),
+)
+
+
+def status_markdown(q: Queue, name: str = "Queue") -> str:
+    z = q.counts()
+    total = sum(z.values())
+    md = [
+        f"## {name}",
+        "",
+        f"{z['done']} of {total} done, {z['running']} running, {z['pending']} waiting, "
+        f"{z['failed']} failed, {z['duplicate']} duplicates.",
+        "",
+    ]
+
+    def line(j: Job, with_result: bool = False) -> str:
+        t = title(j)
+        parts = [f"[{j.id}]", f"<{j.input}>"]
+        if t:
+            parts.append(f"– {t}")
+        if with_result and j.result:
+            parts.append(f"(`{Path(j.result).name}`)")
+        return "- " + " ".join(parts)
+
+    for state, heading in _HEADINGS:
+        items = q.jobs(state)
+        if not items:
+            continue
+        md += [f"### {heading} ({len(items)})", ""]
+        if state == "done":
+            items = list(reversed(items))  # newest first
+        for j in items:
+            md.append(line(j, with_result=state == "done"))
+            if state == "failed" and j.error:
+                md.append(f"  - {j.error}")
+        md.append("")
+    return "\n".join(md)
+
+
+def write_status(q: Queue, file: Path, name: str = "Queue") -> None:
+    now = time.strftime("%Y-%m-%d %H:%M")
+    content = f"# {name}\n\nAs of: {now}\n\n" + status_markdown(q, name).split("\n", 2)[2]
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text(content, "utf-8")
+    tmp.replace(file)
+
+
+# ---------------------------------------------------------------- worker
+
+
+def _description(source: Path) -> str | None:
+    infos = sorted(source.glob("*.info.json")) if source.is_dir() else [source.with_suffix(".info.json")]
+    for info in infos:
+        if info.exists():
+            try:
+                return json.loads(info.read_text("utf-8")).get("description") or None
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
+def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_file: Path | None = None, **kw) -> int:
+    """Processes pending jobs. Returns the number finished."""
+    from .cli import write_result
+    from .core import read
+
+    media_root = home() / "media"
+    out.mkdir(parents=True, exist_ok=True)
+    if n := q.recover():
+        print(f"{n} interrupted jobs reopened", file=sys.stderr)
+    finished = 0
+    while True:
+        if status_file:
+            write_status(q, status_file)
+        j = q.next()
+        if j is None:
+            if not watch:
+                return finished
+            time.sleep(pause)
+            continue
+        print(f"[{j.id}] {j.input}", file=sys.stderr, flush=True)
+        is_link = j.input.startswith(("http://", "https://"))
+        try:
+            if is_link:
+                if j.media and Path(j.media).exists():
+                    source, key = Path(j.media), None
+                else:
+                    source, key = download(j.input, media_root / str(j.id))
+                if key and not q.remember_key(j.id, key):
+                    q.update(j.id, state="duplicate", media=str(source))
+                    print("    already queued (other link, same content)", file=sys.stderr)
+                    continue
+                q.update(j.id, media=str(source))
+            else:
+                source = Path(j.input)
+                if not source.exists():
+                    raise FileNotFoundError(source)
+            r = read(source, **kw)
+            if text := _description(source):
+                r.meta["description"] = text  # the caption is often the most complete source for tool lists
+            name = write_result(out, source, r, source_url=j.input if is_link else None)
+            q.update(j.id, state="done", result=str(out / f"{name}.md"), error=None)
+            finished += 1
+            print(f"    done: {name}.md ({len(r.only_on_screen)} only on screen)", file=sys.stderr)
+        except KeyboardInterrupt:
+            q.update(j.id, state="pending")
+            raise
+        except UnsafeURL as ex:
+            # Not worth retrying: the link itself is refused
+            q.update(j.id, state="failed", error=f"Refused: {ex}"[:500])
+            print(f"    refused: {ex}", file=sys.stderr)
+        except Exception as ex:  # noqa: BLE001
+            state = "failed" if j.attempts >= MAX_ATTEMPTS else "pending"
+            q.update(j.id, state=state, error=f"{type(ex).__name__}: {ex}"[:500])
+            print(f"    error ({j.attempts}/{MAX_ATTEMPTS}): {ex}", file=sys.stderr)
+            if state == "pending":
+                q.move_to_end(j.id)  # so a broken link does not block the others
+
+
+def _stop(_signum, _frame) -> None:
+    raise KeyboardInterrupt
+
+
+def main(argv: list[str] | None = None) -> int:
+    from .cli import add_model_args
+
+    ap = argparse.ArgumentParser(prog="unsaid-queue", description="Collect links and process them one after another.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    p_add = sub.add_parser("add", help="add links or files; '-' reads text with links from stdin")
+    p_add.add_argument("inputs", nargs="+")
+    p_status = sub.add_parser("status", help="show the state of the queue")
+    p_status.add_argument("--md", type=Path, help="write the overview as Markdown to this file")
+    p_run = sub.add_parser("run", help="process pending jobs")
+    p_run.add_argument("--out", type=Path, default=Path("unsaid-results"))
+    p_run.add_argument("--watch", action="store_true", help="keep waiting for new jobs afterwards")
+    add_model_args(p_run)
+    p_run.add_argument("--status-file", type=Path, help="Markdown overview, updated after every job")
+    sub.add_parser("retry", help="reopen failed jobs")
+    a = ap.parse_args(argv)
+    q = Queue()
+
+    if a.command == "add":
+        inputs: list[str] = []
+        for x in a.inputs:
+            if x == "-":
+                inputs += links_in_text(sys.stdin.read())
+            elif x.startswith(("http://", "https://")):
+                inputs += links_in_text(x)
+            else:
+                inputs.append(x)
+        new, old = q.add(inputs)
+        print(f"{new} new, {old} already queued")
+    elif a.command == "status" and a.md:
+        write_status(q, a.md)
+        print(f"Overview written to {a.md}")
+    elif a.command == "status":
+        z = q.counts()
+        print(", ".join(f"{k}: {v}" for k, v in z.items()))
+        for x in q.jobs("failed"):
+            print(f"  failed [{x.id}] {x.input}: {x.error}")
+        for x in q.jobs("running"):
+            print(f"  running [{x.id}] {x.input}")
+    elif a.command == "run":
+        # docker stop sends SIGTERM: finish like Ctrl+C, so the current job goes back to pending
+        signal.signal(signal.SIGTERM, _stop)
+        try:
+            n = work(q, a.out, watch=a.watch, status_file=a.status_file, model=a.model, language=a.language, fps=a.fps)
+        except KeyboardInterrupt:
+            print("stopped; the current job will be picked up again on the next run", file=sys.stderr)
+            return 130
+        if a.status_file:
+            write_status(q, a.status_file)
+        print(f"{n} done. {q.counts()}")
+    elif a.command == "retry":
+        print(f"{q.retry()} reopened")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

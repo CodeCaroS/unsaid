@@ -1,4 +1,4 @@
-"""Bildschirmtext aus Videos: Frames abtasten, nur bei Veränderung lesen, gleiche Zeilen über die Zeit zusammenführen."""
+"""Screen text from videos: sample frames, read only when something changes, merge identical lines over time."""
 
 from __future__ import annotations
 
@@ -8,203 +8,209 @@ from dataclasses import dataclass, field
 import numpy as np
 from rapidfuzz import fuzz
 
-from .ocr import Zeile, lies_bild
+from .ocr import Line, read_image
 
 
 @dataclass
-class Einblendung:
-    """Eine Textzeile, die von start bis end im Bild steht."""
+class Overlay:
+    """A line of text that stays on screen from start to end."""
 
     start: float
     end: float
     text: str
     confidence: float
-    y: float  # relative Höhe im Bild, 0 = oben
+    y: float  # relative height in the frame, 0 = top
     frames: int = 1
-    busy: bool = False  # stammt aus einem textvollen Frame (Bildschirmaufnahme, Screenshot, Scrollen)
+    busy: bool = False  # from a text-heavy frame (screen recording, screenshot, scrolling)
     _box: tuple = field(default=(0, 0, 0, 0), repr=False)
-    _varianten: list[tuple[str, float]] = field(default_factory=list, repr=False)
+    _variants: list[tuple[str, float]] = field(default_factory=list, repr=False)
 
 
-def normalisiere(t: str) -> str:
+def normalize(t: str) -> str:
     t = t.lower()
-    t = re.sub(r"[^\wäöüß@#.:/ -]", " ", t)
+    t = re.sub(r"[^\w@#.:/ -]", " ", t)
     return re.sub(r"\s+", " ", t).strip()
 
 
-def frames(pfad: str, fps: float):
-    """Liefert (zeit, bild) im Abstand 1/fps."""
+def frames(path: str, fps: float):
+    """Yields (time, frame) every 1/fps seconds."""
     import cv2
 
-    cap = cv2.VideoCapture(pfad)
+    cap = cv2.VideoCapture(path)
     if not cap.isOpened():
-        raise ValueError(f"Video nicht lesbar: {pfad}")
-    quelle_fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    schritt = max(1, round(quelle_fps / fps))
+        raise ValueError(f"Cannot read video: {path}")
+    source_fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    step = max(1, round(source_fps / fps))
     i = 0
     try:
         while True:
             ok = cap.grab()
             if not ok:
                 break
-            if i % schritt == 0:
-                ok, bild = cap.retrieve()
+            if i % step == 0:
+                ok, img = cap.retrieve()
                 if ok:
-                    yield i / quelle_fps, bild
+                    yield i / source_fps, img
             i += 1
     finally:
         cap.release()
 
 
-def dauer(pfad: str) -> float | None:
+def duration(path: str) -> float | None:
     import cv2
 
-    cap = cv2.VideoCapture(pfad)
+    cap = cv2.VideoCapture(path)
     n, f = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS)
     cap.release()
     return round(n / f, 2) if n and f else None
 
 
-def _daumen(bild: np.ndarray) -> np.ndarray:
+def _thumb(img: np.ndarray) -> np.ndarray:
     import cv2
 
-    g = cv2.cvtColor(bild, cv2.COLOR_BGR2GRAY)
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     return cv2.resize(g, (90, 160), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
-def _veraenderung(a: np.ndarray, b: np.ndarray) -> float:
-    """Stärkste Veränderung in einem 10x10-Pixel-Block des Daumennagels. Eine neue Textzeile
-    ändert nur einen schmalen Streifen, deshalb zählt der Block mit der größten Abweichung,
-    nicht der Durchschnitt über das ganze Bild."""
+def _change(a: np.ndarray, b: np.ndarray) -> float:
+    """Strongest change in any 10x10-pixel block of the thumbnail. A new line of text only
+    changes a narrow strip, so the block with the largest difference counts, not the average."""
     d = np.abs(a - b)
     return float(d.reshape(16, 10, 9, 10).mean(axis=(1, 3)).max())
 
 
-def lies_video(pfad: str, fps: float = 1.0, schwelle: float = 12.0) -> tuple[list[Einblendung], int]:
-    """OCR über das Video. Gibt (Einblendungen, Anzahl gelesener Frames) zurück.
+def read_video(path: str, fps: float = 1.0, threshold: float = 12.0) -> tuple[list[Overlay], int]:
+    """OCR across the video. Returns (overlays, number of frames read).
 
-    Frames, die sich kaum vom zuletzt gelesenen unterscheiden (Standbild, Folie,
-    Bildschirmaufnahme), werden übersprungen und verlängern nur die offenen Zeilen.
+    Frames that barely differ from the last one read (still image, slide, screen recording)
+    are skipped and only extend the open lines.
     """
-    schritt = 1 / fps
-    offen: list[Einblendung] = []
-    fertig: list[Einblendung] = []
-    letzter = None
-    gelesen = 0
-    t = 0.0
+    step = 1 / fps
+    open_: list[Overlay] = []
+    done: list[Overlay] = []
+    last = None
+    frames_read = 0
 
-    for t, bild in frames(pfad, fps):
-        d = _daumen(bild)
-        if letzter is not None and _veraenderung(d, letzter) < schwelle:
-            for e in offen:
-                e.end = t + schritt
+    for t, img in frames(path, fps):
+        d = _thumb(img)
+        if last is not None and _change(d, last) < threshold:
+            for e in open_:
+                e.end = t + step
             continue
-        letzter = d
-        gelesen += 1
-        h = bild.shape[0]
-        zeilen = lies_bild(bild)
-        offen, neu_fertig = _verfolge(offen, zeilen, t, schritt, h)
-        if len(zeilen) >= VOLL:
-            for e in offen:
+        last = d
+        frames_read += 1
+        h = img.shape[0]
+        lines = read_image(img)
+        open_, newly_done = _track(open_, lines, t, step, h)
+        if len(lines) >= FULL_PAGE:
+            for e in open_:
                 if e.start == t:
                     e.busy = True
-        fertig += neu_fertig
+        done += newly_done
 
-    fertig += offen
-    for e in fertig:
-        e.text = _beste_variante(e)
-    return _filter(fertig, fps), gelesen
-
-
-# Ab so vielen Zeilen in einem Frame ist es kein Overlay mehr, sondern eine gezeigte Seite
-VOLL = 10
+    done += open_
+    for e in done:
+        e.text = _best_variant(e)
+    return _filter(done, fps), frames_read
 
 
-def _verfolge(offen, zeilen: list[Zeile], t, schritt, h):
-    weiter, benutzt = [], set()
-    for z in zeilen:
-        n = normalisiere(z.text)
-        treffer = None
-        box = _rechteck(z.box)
-        for i, e in enumerate(offen):
-            if i in benutzt:
+# From this many lines in one frame on, it is a page being shown, not an overlay
+FULL_PAGE = 10
+
+
+def _track(open_, lines: list[Line], t, step, h):
+    keep, used = [], set()
+    for line in lines:
+        n = normalize(line.text)
+        hit = None
+        box = _rect(line.box)
+        for i, e in enumerate(open_):
+            if i in used:
                 continue
-            if fuzz.ratio(n, normalisiere(e.text)) >= 85:
-                treffer = i
+            if fuzz.ratio(n, normalize(e.text)) >= 85:
+                hit = i
                 break
-            # Gleiche Stelle im Bild, aber eine der Lesarten ist unsicher: vermutlich dieselbe
-            # Zeile, nur vor unruhigem Hintergrund falsch gelesen. Zwei sichere, verschiedene
-            # Lesarten an derselben Stelle sind dagegen ein Textwechsel (Tipp 1 -> Tipp 2).
-            if _iou(box, e._box) >= 0.5 and min(z.score, e.confidence) < 0.85:
-                treffer = i
+            # Same spot in the frame, but one of the readings is uncertain: probably the same
+            # line, misread against a busy background. Two confident, different readings at the
+            # same spot are a text change instead (tip 1 -> tip 2).
+            if _iou(box, e._box) >= 0.5 and min(line.score, e.confidence) < 0.85:
+                hit = i
                 break
-        if treffer is not None:
-            e = offen[treffer]
-            benutzt.add(treffer)
-            e.end = t + schritt
+        if hit is not None:
+            e = open_[hit]
+            used.add(hit)
+            e.end = t + step
             e.frames += 1
-            e.confidence = max(e.confidence, z.score)
+            e.confidence = max(e.confidence, line.score)
             e._box = box
-            e._varianten.append((z.text, z.score))
-            weiter.append(e)
+            e._variants.append((line.text, line.score))
+            keep.append(e)
         else:
-            weiter.append(
-                Einblendung(t, t + schritt, z.text, z.score, round(z.y / h, 3), _box=box, _varianten=[(z.text, z.score)])
+            keep.append(
+                Overlay(
+                    t,
+                    t + step,
+                    line.text,
+                    line.score,
+                    round(line.y / h, 3),
+                    _box=box,
+                    _variants=[(line.text, line.score)],
+                )
             )
-    beendet = [e for i, e in enumerate(offen) if i not in benutzt]
-    return weiter, beendet
+    ended = [e for i, e in enumerate(open_) if i not in used]
+    return keep, ended
 
 
-def _beste_variante(e: Einblendung) -> str:
-    # Die sicherste Lesart gewinnt (auf 0,05 gerundet), bei Gleichstand die häufigste
-    zaehler: dict[str, list[float]] = {}
-    for text, s in e._varianten:
-        zaehler.setdefault(text, []).append(s)
-    return max(zaehler.items(), key=lambda kv: (round(max(kv[1]) * 20), len(kv[1])))[0]
+def _best_variant(e: Overlay) -> str:
+    # The most confident reading wins (rounded to 0.05); on a tie, the most frequent one
+    counts: dict[str, list[float]] = {}
+    for text, s in e._variants:
+        counts.setdefault(text, []).append(s)
+    return max(counts.items(), key=lambda kv: (round(max(kv[1]) * 20), len(kv[1])))[0]
 
 
-def _rechteck(box) -> tuple:
+def _rect(box) -> tuple:
     xs, ys = [p[0] for p in box], [p[1] for p in box]
     return min(xs), min(ys), max(xs), max(ys)
 
 
 def _iou(a, b) -> float:
     x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
-    schnitt = max(0, x1 - x0) * max(0, y1 - y0)
-    flaeche = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - schnitt
-    return schnitt / flaeche if flaeche > 0 else 0.0
+    inter = max(0, x1 - x0) * max(0, y1 - y0)
+    area = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / area if area > 0 else 0.0
 
 
-# Wasserzeichen heruntergeladener Clips, kein Inhalt
-_RAUSCHEN = re.compile(r"^(tik ?tok|douyin|capcut|instagram|reels?)$", re.IGNORECASE)
+# Watermarks of downloaded clips, not content
+_NOISE = re.compile(r"^(tik ?tok|douyin|capcut|instagram|reels?|youtube|shorts)$", re.IGNORECASE)
 
 
-def _filter(es: list[Einblendung], fps: float) -> list[Einblendung]:
+def _filter(es: list[Overlay], fps: float) -> list[Overlay]:
     out = []
     for e in es:
-        n = normalisiere(e.text)
-        if len(n) < 3 or _RAUSCHEN.match(n):
+        n = normalize(e.text)
+        if len(n) < 3 or _NOISE.match(n):
             continue
-        # Ein einzelner unsicherer Frame ist meist Bewegungsunschärfe
+        # A single uncertain frame is usually motion blur
         if e.frames == 1 and fps >= 1 and e.confidence < 0.85:
             continue
         e.start, e.end = round(e.start, 2), round(e.end, 2)
         e.confidence = round(e.confidence, 3)
         out.append(e)
-    out = _ohne_bruchstuecke(out)
+    out = _drop_fragments(out)
     return sorted(out, key=lambda e: (e.start, e.y))
 
 
-def _ohne_bruchstuecke(es: list[Einblendung]) -> list[Einblendung]:
-    """Beim Scrollen schneidet der Bildrand Zeilen an ("kenized assets are"). Eine Zeile, die
-    fast vollständig in einer längeren Zeile aus demselben Zeitraum steckt, fliegt raus."""
-    norm = [normalisiere(e.text) for e in es]
-    raus = set()
+def _drop_fragments(es: list[Overlay]) -> list[Overlay]:
+    """While scrolling, the frame edge cuts lines ("kenized assets are"). A line that is almost
+    entirely contained in a longer line from the same period is dropped."""
+    norm = [normalize(e.text) for e in es]
+    drop = set()
     for i, a in enumerate(es):
         for j, b in enumerate(es):
-            if i == j or j in raus or len(norm[j]) <= len(norm[i]):
+            if i == j or j in drop or len(norm[j]) <= len(norm[i]):
                 continue
             if b.start - 3 <= a.start <= b.end + 3 and fuzz.partial_ratio(norm[i], norm[j]) >= 88:
-                raus.add(i)
+                drop.add(i)
                 break
-    return [e for i, e in enumerate(es) if i not in raus]
+    return [e for i, e in enumerate(es) if i not in drop]

@@ -1,4 +1,4 @@
-"""Texterkennung auf Einzelbildern mit RapidOCR (PP-OCR-Modelle über ONNX, läuft auf der CPU)."""
+"""Text recognition on single images with RapidOCR (PP-OCR models via ONNX, runs on the CPU)."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import numpy as np
 
 
 @dataclass
-class Zeile:
+class Line:
     text: str
     score: float
-    box: list[list[float]]  # vier Eckpunkte, Pixel im Originalbild
+    box: list[list[float]]  # four corner points, pixels in the original image
 
     @property
     def y(self) -> float:
@@ -30,52 +30,55 @@ def _engine():
     return RapidOCR(params={"Global.log_level": "error"})
 
 
-def lies_bild(bild: np.ndarray | str, min_score: float = 0.6) -> list[Zeile]:
-    """OCR auf einem Bild (BGR-Array oder Pfad). Zeilen in Lesereihenfolge."""
-    if isinstance(bild, str):
-        bild = _lade(bild)
-    # Rand ergänzen: Text, der bis an die Bildkante geht, verliert sonst den letzten Buchstaben
-    bild = _rand(bild)
-    r = _engine()(bild)
+def read_image(img: np.ndarray | str, min_score: float = 0.6) -> list[Line]:
+    """OCR on one image (BGR array or path). Lines in reading order."""
+    if isinstance(img, str):
+        img = load_image(img)
+    # Pad the border: text that runs up to the edge otherwise loses its last letter
+    img = _pad(img)
+    r = _engine()(img)
     if r.txts is None:
         return []
-    zeilen = [
-        Zeile(t.strip(), float(s), [[float(x) - _PAD, float(y) - _PAD] for x, y in b])
-        for t, s, b in zip(r.txts, r.scores, r.boxes.tolist())
+    lines = [
+        Line(t.strip(), float(s), [[float(x) - _PAD, float(y) - _PAD] for x, y in b])
+        for t, s, b in zip(r.txts, r.scores, r.boxes.tolist(), strict=True)
         if s >= min_score and t.strip()
     ]
-    return lesereihenfolge(zeilen)
+    return reading_order(lines)
 
 
 _PAD = 24
 
 
-def _rand(bild: np.ndarray) -> np.ndarray:
+def _pad(img: np.ndarray) -> np.ndarray:
     import cv2
 
-    return cv2.copyMakeBorder(bild, _PAD, _PAD, _PAD, _PAD, cv2.BORDER_REPLICATE)
+    return cv2.copyMakeBorder(img, _PAD, _PAD, _PAD, _PAD, cv2.BORDER_REPLICATE)
 
 
-def _lade(pfad: str) -> np.ndarray:
+def load_image(path: str) -> np.ndarray:
     import cv2
 
-    # imdecode statt imread: kommt mit Umlauten im Pfad unter Windows klar
-    daten = np.fromfile(pfad, dtype=np.uint8)
-    bild = cv2.imdecode(daten, cv2.IMREAD_COLOR)
-    if bild is None:
-        # webp/heic ohne OpenCV-Support: über Pillow versuchen
+    # imdecode instead of imread: copes with non-ASCII paths on Windows
+    data = np.fromfile(path, dtype=np.uint8)
+    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    if img is None:
+        # HEIC (iPhone photos) and other formats OpenCV cannot decode: try Pillow
         try:
             from PIL import Image
+            from pillow_heif import register_heif_opener
 
-            bild = cv2.cvtColor(np.array(Image.open(pfad).convert("RGB")), cv2.COLOR_RGB2BGR)
-        except Exception as e:  # noqa: BLE001
-            raise ValueError(f"Bild nicht lesbar: {pfad}") from e
-    return bild
+            register_heif_opener()
+
+            img = cv2.cvtColor(np.array(Image.open(path).convert("RGB")), cv2.COLOR_RGB2BGR)
+        except Exception as e:
+            raise ValueError(f"Cannot read image: {path}") from e
+    return img
 
 
-def lesereihenfolge(zeilen: list[Zeile]) -> list[Zeile]:
-    """Oben nach unten, innerhalb einer Höhe links nach rechts."""
-    if not zeilen:
-        return zeilen
-    hoehe = np.median([abs(z.box[2][1] - z.box[0][1]) for z in zeilen]) or 20
-    return sorted(zeilen, key=lambda z: (round(z.y / (hoehe * 0.7)), z.x))
+def reading_order(lines: list[Line]) -> list[Line]:
+    """Top to bottom, left to right within the same height."""
+    if not lines:
+        return lines
+    height = np.median([abs(z.box[2][1] - z.box[0][1]) for z in lines]) or 20
+    return sorted(lines, key=lambda z: (round(z.y / (height * 0.7)), z.x))

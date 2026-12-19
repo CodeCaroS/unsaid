@@ -1,0 +1,125 @@
+"""Tests without a Whisper model: transcription is replaced, OCR runs for real."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from unsaid import core, read
+from unsaid.core import spoken_similarity
+from unsaid.speech import Segment, is_hallucination
+
+SEGS = [
+    {"start": 0.0, "end": 3.5, "text": "My first money tip: keep a budget book."},
+    {"start": 8.0, "end": 11.0, "text": "And check your standing orders."},
+]
+
+
+def test_subtitles_count_as_spoken():
+    assert spoken_similarity("Money tip: keep a budget book", SEGS, 0, 3) >= 80
+
+
+def test_overlaid_numbers_do_not_count_as_spoken():
+    assert spoken_similarity("50/30/20 rule", SEGS, 4, 8) < 80
+
+
+def test_time_window_matters():
+    # standing orders are only mentioned from 8 s on, not at 0-3 s
+    assert spoken_similarity("Check standing orders", SEGS, 0, 3) < 80
+
+
+@pytest.mark.parametrize(
+    "t", ["Untertitel im Auftrag des ZDF, 2021", "Vielen Dank fürs Zuschauen!", "Thanks for watching!", "♪♪", "[Music]"]
+)
+def test_hallucinations(t):
+    assert is_hallucination(t)
+
+
+def test_real_sentence_is_no_hallucination():
+    assert not is_hallucination("Thanks to everyone who thinks of network plans in the exam.")
+
+
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+
+@pytest.fixture
+def slide_video(tmp_path):
+    if not shutil.which("ffmpeg") or not Path(FONT).exists():
+        pytest.skip("ffmpeg or font missing")
+    out = tmp_path / "slides.mp4"
+
+    def dt(text, a, b):
+        return (
+            f"drawtext=fontfile={FONT}:text='{text}':fontsize=40:fontcolor=white:borderw=3:"
+            f"bordercolor=black:x=(w-tw)/2:y=500:enable='between(t,{a},{b - 0.01})'"
+        )
+
+    vf = ",".join(
+        [
+            dt("Money tip\\: keep a budget book", 0, 4),
+            dt("50/30/20 rule", 4, 8),
+            dt("Check standing orders", 8, 12),
+            f"drawtext=fontfile={FONT}:text='@budgetcoach':fontsize=30:fontcolor=white:x=40:y=1150",
+        ]
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x14213D:s=720x1280:r=30:d=12",
+            "-vf",
+            vf,
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(out),
+        ],
+        check=True,
+    )
+    return out
+
+
+def test_video_end_to_end(slide_video, monkeypatch, tmp_path):
+    monkeypatch.setenv("UNSAID_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr("unsaid.speech.transcribe", lambda *a, **k: ([Segment(**s) for s in SEGS], "en"))
+    r = read(slide_video)
+    texts = {s.text: s for s in r.screen_texts}
+    assert texts["Money tip: keep a budget book"].spoken
+    assert texts["Money tip: keep a budget book"].start == 0.0
+    assert texts["50/30/20 rule"].start == 4.0 and not texts["50/30/20 rule"].spoken
+    assert texts["@budgetcoach"].kind == "handle"
+    assert texts["Check standing orders"].spoken  # said from 8 s on
+    assert r.only_on_screen == ["50/30/20 rule"]
+    assert r.meta["frames_read"] < 12  # still frames skipped
+
+    # the second run comes from the cache
+    monkeypatch.setattr("unsaid.speech.transcribe", lambda *a, **k: pytest.fail("cache not used"))
+    assert read(slide_video).only_on_screen == r.only_on_screen
+
+
+def test_folder_with_videos_needs_read_all(slide_video):
+    with pytest.raises(ValueError, match="read_all"):
+        read(slide_video.parent)
+
+
+def test_subfolder_is_a_slide_set(tmp_path):
+    (tmp_path / "post1").mkdir()
+    (tmp_path / "post1" / "1.jpg").write_bytes(b"x")
+    (tmp_path / "post1" / "2.jpg").write_bytes(b"x")
+    (tmp_path / "clip.mp4").write_bytes(b"x")
+    assert sorted(p.name for p in core.find_media(tmp_path)) == ["clip.mp4", "post1"]
+
+
+def test_silent_video_keeps_text_cards():
+    st = core.ScreenText("4. Prompt caching", 0.0, 10.0, 0.99, 0.4, None, "text", False, 0, busy=True)
+    assert not core._is_overlay(st)  # with speech: a page shown, not an overlay
+    assert core._is_overlay(st, silent=True)  # without speech: the text is the content
+    r = core._build("x.mp4", "0" * 64, "video", 10.0, None, [], [st])
+    assert r.only_on_screen == ["4. Prompt caching"]

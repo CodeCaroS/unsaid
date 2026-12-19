@@ -1,155 +1,202 @@
-# unsaid
+<p align="center">
+  <img src="docs/logo.svg" alt="unsaid" width="420">
+</p>
 
-Zieht lokal Text aus Bildern, Fotoslide-Ordnern und Videos: was gesagt wird, was eingeblendet ist und was **nur** eingeblendet ist. Letzteres ist bei TikToks oft das Eigentliche: die Liste, die Zahl, der Link, der Name, den niemand vorliest.
+<p align="center">
+  <b>Pull the text out of short videos, and find what is shown but never said.</b><br>
+  OCR + speech recognition + a comparison between the two. It runs on your own computer and nothing is uploaded anywhere.
+</p>
 
-Der Name kommt von genau diesem Teil: Das Gesprochene liefert jedes Transkript-Tool, das Ungesagte nicht. Bis Version 0.3 hieß das Paket `sichten`. `sichte()` und `sichte_alle()` funktionieren weiter als andere Namen für `read()` und `read_all()`.
+<p align="center">
+  <a href="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml"><img src="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.11–3.13-2f5d50" alt="Python 3.11–3.13">
+  <img src="https://img.shields.io/badge/license-MIT-2f5d50" alt="MIT license">
+</p>
 
-## Als Docker-App (Windows, Mac, Linux)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.png">
+    <img src="docs/screenshots/queue-light.png" alt="The unsaid web UI: add links, upload files, follow the queue" width="760">
+  </picture>
+</p>
 
-Eine kleine Weboberfläche: Links einwerfen oder Dateien hochladen, im Hintergrund arbeitet ein Worker die Schlange ab, die Ergebnisse liest man im Browser oder als Dateien im Ordner `ergebnisse/`.
+---
 
-**Einmal einrichten**
+Short videos often keep the actual content off the soundtrack. The tool list, the number, the link or the name is overlaid on screen and never read out. Transcript tools miss all of it.
 
-1. [Docker Desktop](https://www.docker.com/products/docker-desktop/) installieren und starten. Unter Windows mit WSL 2, das schlägt der Installer selbst vor.
-2. In Docker Desktop unter *Settings → Resources* mindestens 6 GB Arbeitsspeicher geben (bei WSL 2 gilt die Grenze aus `%UserProfile%\.wslconfig`, Standard ist die Hälfte des RAM, das reicht meist).
-3. Dieses Repo klonen oder als ZIP laden und im Ordner ein Terminal (PowerShell) öffnen.
+unsaid reads both channels and compares them:
 
-**Starten**
+- **Spoken:** a Whisper transcript (`large-v3-turbo` by default).
+- **On screen:** OCR on every frame that changes. Overlays are tracked over time with a start and end.
+- **Only on screen:** every overlay that is not said within ±2 seconds. Burned-in subtitles drop out, and the list, the number and the link stay.
 
-```powershell
+It works on videos, single images and photo carousels (a folder of images with optional sound). Paste links from TikTok, YouTube, Instagram and [the other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or upload files.
+
+<p align="center">
+  <img src="docs/screenshots/result.png" alt="A result: the lines that were only on screen are highlighted, followed by the timeline" width="620">
+</p>
+
+## Quick start (Docker)
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) on Windows or macOS, or Docker Engine with the Compose plugin on Linux.
+
+```bash
+git clone https://github.com/CodeCaroS/unsaid.git
+cd unsaid
 docker compose up -d --build
 ```
 
-Dann <http://localhost:8080> öffnen. Der erste Build dauert ein paar Minuten, das erste Video zusätzlich etwa eine Minute länger, weil Whisper sein Modell lädt (gut 1,5 GB, danach im Volume `modelle` gespeichert).
+Then open **<http://localhost:8080>**.
 
-**Was wo liegt**
+- The first build takes a few minutes. The first video takes about a minute longer because Whisper downloads its model (about 1.5 GB). The model is kept in a Docker volume after that.
+- Give Docker at least **6 GB of memory**. On Windows with WSL 2 the limit comes from `%UserProfile%\.wslconfig` and defaults to half of your RAM, which is usually enough.
+- On **Linux**, create the results folder for the container user first: `mkdir -p results && sudo chown 10001 results`.
 
-| Ort | Inhalt |
-|---|---|
-| `./ergebnisse/` | `.md` und `.json` pro Video, `index.jsonl`, direkt im Explorer sichtbar |
-| Volume `daten` | Warteschlange (SQLite), geladene Videos, Uploads |
-| Volume `modelle` | Whisper-Modell und Ergebnis-Cache |
-
-**Alltag**
-
-```powershell
-docker compose logs -f worker      # zusehen, was gerade läuft
-docker compose down                # stoppen, alles bleibt erhalten
-docker compose up -d               # wieder starten, macht dort weiter, wo es war
-docker compose build --build-arg YTDLP_AKTUELL=1 && docker compose up -d   # wenn TikTok-Links plötzlich scheitern
-docker compose run --rm worker unsaid-queue status   # die Kommandozeile geht auch im Container
-```
-
-Einstellungen (Whisper-Modell, Port, RAM-Grenze) stehen in `.env.example`. Kopieren nach `.env` und anpassen, dann `docker compose up -d`. Mit `UNSAID_MODELL=small` geht es mehrfach schneller, auf Deutsch aber ungenauer.
-
-Die Oberfläche ist nur auf dem eigenen Rechner erreichbar (`127.0.0.1`), sie hat kein Passwort. Der Container rechnet auf der CPU. Eine NVIDIA-GPU ließe sich über die Compose-Option `gpus` einbinden, braucht dann aber ein CUDA-Basisimage.
-
-## Ohne Docker einrichten
-
-Einmal [uv](https://docs.astral.sh/uv/) installieren, dann im Ordner:
-
-```
-uv sync
-```
-
-Auf einem Mac mit Apple Silicon zusätzlich `uv sync --extra mac`. Dann läuft die Transkription über die GPU statt die CPU.
-
-Beim ersten Video lädt Whisper sein Modell herunter (large-v3-turbo, gut 1,5 GB). Die OCR-Modelle sind schon im Paket.
-
-## Benutzen
-
-```
-uv run unsaid clip.mp4
-uv run unsaid ~/Downloads/tiktoks --aus wissen
-uv run unsaid post_123/            # Ordner mit Bildern + Audio = eine Fotoslide-Folge
-uv run unsaid clip.mp4 --modell small --sprache de   # schneller, nur Deutsch
-```
-
-Pro Datei entstehen im Zielordner eine `.json` und eine `.md`, dazu eine `index.jsonl` über alle. Ein zweiter Lauf über dieselben Dateien kommt aus dem Cache (`~/.cache/unsaid`, änderbar über `UNSAID_CACHE`). `--neu` rechnet trotzdem neu.
-
-Ordnerregeln: Ein Unterordner mit Bildern zählt als eine Slide-Folge (so legt man TikTok-Fotoposts ab). Lose Bilder im übergebenen Ordner werden einzeln gelesen, außer daneben liegt eine Audiodatei.
-
-## Warteschlange
-
-Für viele Links auf einmal: sammeln, dann nacheinander laden und auswerten.
+Everyday commands:
 
 ```bash
-uv run unsaid-queue add https://vm.tiktok.com/… https://vm.tiktok.com/…
-pbpaste | uv run unsaid-queue add -     # beliebiger Text, die Links werden herausgesucht
-uv run unsaid-queue run --aus ~/unsaid-ergebnis
-uv run unsaid-queue run --watch          # läuft weiter und nimmt neue Links mit
-uv run unsaid-queue status
-uv run unsaid-queue status --md status.md    # Übersicht mit Link und Titel pro Eintrag
-uv run unsaid-queue run --status-datei status.md   # hält die Übersicht beim Abarbeiten aktuell
-uv run unsaid-queue retry                # Fehlgeschlagene noch einmal
+docker compose logs -f worker                        # watch what is being processed
+docker compose down                                  # stop (queue, models and results are kept)
+docker compose up -d                                 # start again, continues where it stopped
+docker compose run --rm worker unsaid-queue status   # the command line works inside the container too
+docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d   # links suddenly fail? update yt-dlp
 ```
 
-- Die Schlange ist eine SQLite-Datei unter `~/.local/share/unsaid/queue.db` (anderer Ort: `UNSAID_HOME`). Geladene Medien liegen daneben in `medien/`.
-- Neue Links kann man jederzeit hinzufügen, auch während `run` läuft. Nach einem Abbruch macht `run` beim nächsten Start weiter.
-- Doppelte Links werden erkannt, auch wenn zwei Kurzlinks auf dasselbe Video zeigen (Zustand `doppelt`).
-- Ein kaputter Link wird bis zu dreimal versucht und rückt dabei ans Ende, damit er die anderen nicht aufhält.
-- TikTok-Bilder-Posts werden als Ordner mit allen Bildern und dem Ton geladen und als Folien ausgewertet.
-- Die Bildunterschrift landet als `meta.beschreibung` im Ergebnis, der Link als `meta.url`. Bei Tool-Listen steht in der Unterschrift oft mehr als im Video.
+### Where things are
 
-## Als Bibliothek
+| Place | What it holds |
+|---|---|
+| `./results/` | one `.md` and one `.json` per video plus `index.jsonl`, visible right in your file manager |
+| volume `data` | the queue (SQLite), downloaded videos, uploads |
+| volume `models` | the Whisper model and the result cache |
+
+### Configuration
+
+Copy `.env.example` to `.env`, change what you need, and run `docker compose up -d` again.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `UNSAID_MODEL` | `large-v3-turbo` | Whisper model. `small` is several times faster and less accurate. |
+| `UNSAID_PORT` | `8080` | port on your computer |
+| `UNSAID_MEMORY` | `6g` | memory limit of the worker |
+| `UNSAID_PASSWORD` | empty | password for the web UI (any user name) |
+| `UNSAID_ALLOWED_HOSTS` | empty | only download from these sites, e.g. `tiktok.com,youtube.com,youtu.be` |
+| `UNSAID_MAX_DOWNLOAD_MB` | `500` | largest file that is downloaded |
+| `UNSAID_MAX_DURATION` | `3600` | longest video in seconds |
+| `UNSAID_ALLOW_GENERIC` | `0` | `1` also downloads direct media links from sites yt-dlp has no extractor for |
+| `UNSAID_ALLOW_PRIVATE` | `0` | `1` allows links into your own network, e.g. a NAS (only if you trust everyone who can add links) |
+| `UNSAID_BIND` | `127.0.0.1` | network address the UI is published on, see below |
+| `UNSAID_WEB_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the UI answers to |
+
+## Security
+
+unsaid is built to run on a personal computer and to handle links it did not choose.
+
+- **Only reachable from your computer.** The UI is published on `127.0.0.1` and answers only to `localhost`, which also blocks DNS-rebinding attacks from websites you visit.
+- **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response.
+- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. Redirects are checked the same way. Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
+- **Uploads stay in their folder.** File names are cleaned, only image, video and audio types are accepted, and each file is limited to 1 GB. Results are always shown escaped.
+- **Locked-down containers.** They run as an unprivileged user on a read-only file system with all Linux capabilities dropped, `no-new-privileges`, and limits on memory and processes. The web container can only read the results.
+- **Pinned dependencies.** `uv.lock` pins every Python package and the image is built with `--locked`. Dependabot keeps the lock file and the base image up to date.
+
+To use the UI from other devices on your network, set `UNSAID_PASSWORD` first, then `UNSAID_BIND=0.0.0.0` and add the computer's name or IP address to `UNSAID_WEB_HOSTS`. The password travels unencrypted, so for anything beyond your home network put a reverse proxy with HTTPS in front.
+
+How to report a vulnerability is described in [SECURITY.md](SECURITY.md).
+
+## Troubleshooting
+
+| Problem | What helps |
+|---|---|
+| `port is already allocated` | Another program uses port 8080. Set `UNSAID_PORT=8090` in `.env` and open <http://localhost:8090>. |
+| The page says "Unknown host" | You opened it under a different name than `localhost`. Use <http://localhost:8080> or add the name to `UNSAID_WEB_HOSTS`. |
+| Links fail with an extractor or HTTP error | The site changed. Update yt-dlp: `docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d`, then press *Retry failed*. |
+| "Refused: … private or local address" | Intended: links into your own network are blocked. Set `UNSAID_ALLOW_PRIVATE=1` only if you trust everyone who can add links. |
+| The worker restarts or stops mid-video | It ran out of memory. Give Docker more memory, or use `UNSAID_MODEL=small`. |
+| Videos without speech show "No transcript" | Expected. Without an audio track only the screen text is read. |
+| Results are missing in `./results` on Linux | The folder must belong to user 10001: `sudo chown 10001 results`. |
+
+## Without Docker
+
+Install [uv](https://docs.astral.sh/uv/), then in the repository:
+
+```bash
+uv sync --extra web           # add --extra mac on Apple Silicon for GPU transcription
+uv run unsaid clip.mp4
+uv run unsaid ~/Downloads/clips --out results
+uv run unsaid post_123/       # a folder of images (+ optional sound) is one photo carousel
+uv run unsaid clip.mp4 --model small --language en   # faster, English only
+```
+
+Every input produces a `.json` and a `.md` in the output folder, plus a line in `index.jsonl`. Running the same files again reads from the cache (`~/.cache/unsaid`, or `UNSAID_CACHE`). `--force` recomputes.
+
+### Queue
+
+```bash
+uv run unsaid-queue add https://www.tiktok.com/@user/video/… https://youtu.be/…
+pbpaste | uv run unsaid-queue add -        # any text, the links are picked out
+uv run unsaid-queue run --out results      # process everything pending
+uv run unsaid-queue run --watch            # keep running and pick up new links
+uv run unsaid-queue status
+uv run unsaid-queue retry                  # try failed jobs again
+uv run unsaid-web                          # the web UI on http://127.0.0.1:8080
+```
+
+- The queue lives in `~/.local/share/unsaid/queue.db` (or `UNSAID_HOME`). Links can be added at any time, also while `run` is going, and `run` continues after an interruption.
+- Duplicates are recognised even when two short links point to the same video.
+- A failing link is tried up to three times and moves to the end of the queue so it does not block the others.
+- The caption is saved as `meta.description` and the link as `meta.url`. With tool lists, the caption often holds more than the video.
+
+### As a library
 
 ```python
 from unsaid import read, read_all
 
-r = read("clip.mp4")            # eine Datei oder ein Slide-Ordner -> Result
-r.only_on_screen                   # Liste der Texte, die nie gesagt werden
-r.to_dict()                        # das JSON unten
+r = read("clip.mp4")           # a file or a photo-carousel folder -> Result
+r.only_on_screen               # the texts that are never said
+r.to_dict()                    # the JSON described below
 
-for pfad, r in read_all("ordner/"):   # Generator, r ist Result oder Exception
+for path, r in read_all("clips/"):   # generator, r is a Result or an Exception
     ...
 ```
 
-## Felder (Schema `unsaid/1`)
+## Output (schema `unsaid/1`)
 
-| Feld | Inhalt |
+| Field | Content |
 |---|---|
-| `kind` | `video`, `image` oder `slides` |
-| `language` | von Whisper erkannt, `null` ohne Sprache |
-| `transcript` | ganzer gesprochener Text |
+| `kind` | `video`, `image` or `slides` |
+| `language` | detected by Whisper, `null` without speech |
+| `transcript` | everything that is said |
 | `segments[]` | `start`, `end`, `text` |
-| `screen_texts[]` | `text`, `start`/`end` (Video, Sekunden), `image` (Slides), `y` (0 oben, 1 unten), `confidence`, `kind` (`text`, `handle`, `hashtag`, `link`), `spoken`, `match` (0-100) |
-| `only_on_screen[]` | Bildschirmtexte mit `spoken = false`, ohne @-Handles, ohne Dubletten |
-| `timeline[]` | `t`, `source` (`speech`/`screen`), `text`, nach Zeit sortiert, eingebrannte Untertitel schon herausgefiltert |
-| `screen_texts[].busy` | `true`, wenn die Zeile aus einem textvollen Frame stammt (Bildschirmaufnahme, Screenshot). Solche Zeilen und alles, was kürzer als 2 s steht, zählen nicht zu `only_on_screen` |
-| `meta` | Laufzeit, Modell, `frames_read`, bei Problemen `transcript_error` |
+| `screen_texts[]` | `text`, `start`/`end` (video, seconds), `image` (slides), `y` (0 top, 1 bottom), `confidence`, `kind` (`text`, `handle`, `hashtag`, `link`), `spoken`, `match` (0–100), `busy` |
+| `only_on_screen[]` | screen texts that are not spoken, without @handles and duplicates |
+| `timeline[]` | `t`, `source` (`speech`/`screen`), `text`, sorted by time, burned-in subtitles removed |
+| `meta` | run time, model, `frames_read`, `transcript_error` if speech recognition failed, `url`, `description` |
 
-## Warum so gebaut
+`busy` marks lines from text-heavy frames (screen recordings, screenshots). They, and anything shown for less than 2 s, are left out of `only_on_screen`, unless the video has no speech at all.
 
-**Python mit uv.** Alle brauchbaren lokalen Modelle für Sprache und Schrift haben ihre beste Anbindung in Python. uv macht daraus eine Umgebung, die sich auf jedem Rechner mit einem Befehl gleich aufbaut.
+## How it works
 
-**RapidOCR statt Tesseract.** TikTok-Text ist weiße Schrift mit Kontur über bewegtem Bild. Tesseract ist für Scans mit schwarzem Text auf Weiß gebaut, RapidOCR (PP-OCR-Modelle über ONNX) für Text in Fotos. Läuft auf der CPU, Umlaute und ß werden erkannt.
+- **RapidOCR instead of Tesseract.** Text in short videos is usually white with an outline over a moving picture. Tesseract is built for black text on scanned paper, and RapidOCR (PP-OCR models through ONNX) is built for text in photos. It runs on the CPU and reads accents and umlauts.
+- **OCR only when something changes.** Frames are sampled once per second but only read when part of the picture changes noticeably. On slides and screen recordings this skips most of the work. The same line across several frames becomes one overlay with a start and end, and when a busy background causes a misreading, the most confident reading wins.
+- **Matching instead of two piles of text.** Each screen line is compared with what is said in the same time window. Without that, every burned-in subtitle would show up twice.
+- **Whisper without invented sentences.** On music without speech, Whisper tends to produce things like "Thanks for watching". A voice-activity filter skips the music, and known phantom sentences are removed.
 
-**Abgleich statt zwei getrennter Textberge.** Viele Clips blenden das Gesprochene als Untertitel ein. Ohne Abgleich steht jeder Satz doppelt im Ergebnis. Jede Bildschirmzeile wird darum mit dem verglichen, was im selben Zeitfenster (±2 s) gesagt wird. Was übrig bleibt, landet in `only_on_screen`.
+## Limits
 
-**Video-OCR nur bei Veränderung.** Es wird 1 Frame pro Sekunde angesehen, aber nur gelesen, wenn sich irgendwo ein Bildbereich deutlich ändert. Bei Folien- und Bildschirmaufnahmen spart das den Großteil der Arbeit. Gleiche Zeilen über mehrere Frames werden zu einer Einblendung mit Start und Ende zusammengeführt. Liest die OCR eine Zeile vor unruhigem Hintergrund einmal falsch, gewinnt die sicherste Lesart.
+- Handwriting and heavily distorted effect fonts are read poorly.
+- Text that wraps over several lines comes out as separate lines.
+- On the CPU, `large-v3-turbo` takes roughly 1.5× the length of the clip (an 11 s clip took 16 s on 4 cores, model loading included). `--model small` is several times faster and less accurate for non-English speech.
+- Download only content you are allowed to download, and respect the terms of the sites you use.
 
-**Whisper ohne Musik-Erfindungen.** Bei Musik ohne Sprache schreibt Whisper gern „Untertitel im Auftrag des ZDF“ oder „Vielen Dank fürs Zuschauen“. Ein Sprachfilter (VAD) lässt Musikstellen weg, bekannte Phantomsätze werden gestrichen.
+## Development
 
-## Grenzen
-
-- Handschrift und stark verzerrte Effektschrift liest die OCR schlecht.
-- Text, der über mehrere Zeilen umbricht, kommt als einzelne Zeilen heraus.
-- Ohne GPU braucht large-v3-turbo auf der CPU grob 1,5-mal so lange wie der Clip (gemessen: 11-s-Clip in 16 s auf 4 Kernen, inklusive Modell laden). Mit `--modell small` geht es mehrfach schneller, auf Deutsch aber ungenauer.
-
-## Tests
-
-```
+```bash
+uv sync --extra web
 uv run pytest
 ```
 
-## Abgleich mit dem Lexikon
+See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-```
-uv sync --extra lexikon
-ant auth login          # oder ANTHROPIC_API_KEY setzen
-uv run unsaid-lexikon unsaid-ergebnis/ --vault ~/lexikon --aus lexikon-abgleich.md
-```
+## License
 
-Für jedes Ergebnis fragt Claude (Opus 5.5) mit dem ganzen Inhaltsverzeichnis im Kontext, welche Fachbegriffe das Video behandelt. Der Code prüft jede Antwort gegen die echten Dateien und korrigiert Namen und Status. Der Bericht hat drei Teile: was fehlt (sortiert nach Anzahl Videos, mit Link zum Video und Hinweis, ob der Begriff schon irgendwo verlinkt ist), was es schon gibt, und Behauptungen aus den Videos, die erst mit Primärquellen belegt werden müssten. Das Video ist nie die Quelle eines Eintrags.
-
-Das Lexikon steht bei jedem Aufruf gleich am Anfang und wird gecacht. Pro Video zahlt man danach im Wesentlichen nur das Transkript. Antworten liegen als `*.lexikon.json` neben den Ergebnissen, ein zweiter Lauf fragt nicht noch einmal.
+[MIT](LICENSE). The OCR and speech models are downloaded from their own projects and come under their own licenses ([RapidOCR](https://github.com/RapidAI/RapidOCR), [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Whisper](https://github.com/openai/whisper)).
