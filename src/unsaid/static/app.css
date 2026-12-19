@@ -269,3 +269,7 @@ button.link.danger { color:var(--error) }
                              border-top:0; border-left:1px solid var(--line); align-self:stretch }
   body.wide textarea { min-height:76px }
 }
+
+/* Remove stands apart from the other card actions */
+.card-foot .actions-remove { margin-left:auto }
+.card-finds .find.hit { outline:2px solid var(--ink); outline-offset:1px }

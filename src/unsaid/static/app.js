@@ -4,8 +4,8 @@
 const NAMES = {running: "Running", failed: "Failed", pending: "Waiting", duplicate: "Duplicates"};
 const STATE = {running: "reading", failed: "failed", pending: "waiting", done: "done", duplicate: "duplicate"};
 const ORDER = ["running", "failed", "pending", "duplicate"];
-const FOLD = {pending: 5, duplicate: 0};  // rows shown before "show all"
-let lastDone = null;
+const FOLD = {pending: 3, duplicate: 0};  // a long queue folds, so the library stays in view  // rows shown before "show all"
+let lastDone = null, lastDrawn = "";
 const open = new Set();        // groups the user unfolded; kept across refreshes
 const $ = id => document.getElementById(id);
 
@@ -76,7 +76,7 @@ function removeButton(j) {
       action("No", () => box.replaceChildren(ask), "x"));
     box.querySelector(".danger").focus();
   });
-  ask.setAttribute("aria-label", "Remove #" + j.id + " from the queue");
+  ask.setAttribute("aria-label", "Remove #" + j.id + " from the queue"); ask.dataset.key = "remove-" + j.id;
   box.append(ask);
   return box;
 }
@@ -156,7 +156,13 @@ async function refresh() {
     if (lastDone !== null) document.dispatchEvent(new CustomEvent("unsaid:finished"));
     lastDone = d.counts.done;
   }
-  const groups = $("groups"); groups.replaceChildren();
+  // Rebuild only when something changed, and never under an open "Remove?" question
+  const groups = $("groups");
+  const drawn = JSON.stringify([d.jobs.filter(j => j.state !== "done"), [...open]]);
+  if (drawn === lastDrawn || groups.querySelector(".danger")) return footer(d);
+  lastDrawn = drawn;
+  const focusKey = document.activeElement?.dataset?.key;
+  groups.replaceChildren();
   if (!d.jobs.length) {
     const e = el("ol", undefined, "empty");
     ["Paste one or more links above, or drop files on this page.",
@@ -167,6 +173,11 @@ async function refresh() {
     groups.append(el("h2", "How it works"), e);
   }
   ORDER.forEach(s => groups.append(group(s, by[s])));
+  if (focusKey) groups.querySelector(`[data-key="${focusKey}"]`)?.focus();
+  footer(d);
+}
+
+function footer(d) {
   $("foot").textContent = "unsaid " + d.version + " · updated " + new Date().toLocaleTimeString();
 }
 
