@@ -15,8 +15,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.png">
-    <img src="docs/screenshots/queue-light.png" alt="The unsaid web UI: every finished video shows what it only put on screen, highlighted, right in the queue" width="760">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-queue-dark.png">
+    <img src="docs/screenshots/ui-queue-light.png" alt="The unsaid web UI: every finished video shows what it only put on screen, highlighted, right in the queue" width="760">
   </picture>
 </p>
 
@@ -33,14 +33,14 @@ unsaid reads both channels and compares them:
 It works on videos, single images and photo carousels (a folder of images with optional sound). Paste links from TikTok, YouTube, Instagram and [the other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or upload files.
 
 <p align="center">
-  <img src="docs/screenshots/result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
+  <img src="docs/screenshots/ui-result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
 </p>
 
 In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. The page comes in two themes, *plain* and *blue*, each in light and dark; the switch is at the top right.
 
 <p align="center">
-  <img src="docs/screenshots/found.png" alt="Everything only shown: the marked lines of all videos, searchable" width="420">
-  <img src="docs/screenshots/queue-blue.png" alt="The queue in the blue theme" width="420">
+  <img src="docs/screenshots/ui-found.png" alt="Everything only shown: the marked lines of all videos, searchable" width="420">
+  <img src="docs/screenshots/ui-queue-blue.png" alt="The queue in the blue theme" width="420">
 </p>
 
 ## Quick start (Docker)
