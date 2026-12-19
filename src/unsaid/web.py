@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import os
 import re
 import secrets
@@ -54,16 +55,34 @@ def upload_dir() -> Path:
     return p
 
 
-_title_cache: dict[tuple, str] = {}
+_info_cache: dict[tuple, dict] = {}
 
 
-def _cached_title(j: Job) -> str:
+def _finds(j: Job) -> list[dict]:
+    """What a finished job only showed: text, kind (text, link, hashtag) and first time on screen."""
+    if not j.result:
+        return []
+    try:
+        d = json.loads(Path(j.result).with_suffix(".json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+    first: dict[str, dict] = {}
+    for s in d.get("screen_texts", []):
+        first.setdefault(s.get("text"), s)
+    return [
+        {"text": t, "kind": first.get(t, {}).get("kind", "text"), "t": first.get(t, {}).get("start")}
+        for t in d.get("only_on_screen", [])
+    ]
+
+
+def _info(j: Job) -> dict:
+    """Title and finds of a job, read from disk once per state."""
     k = (j.id, j.state, j.media, j.result)
-    if k not in _title_cache:
-        if len(_title_cache) > 10_000:
-            _title_cache.clear()
-        _title_cache[k] = title(j)
-    return _title_cache[k]
+    if k not in _info_cache:
+        if len(_info_cache) > 10_000:
+            _info_cache.clear()
+        _info_cache[k] = {"title": title(j), "finds": _finds(j)}
+    return _info_cache[k]
 
 
 def _safe_name(name: str) -> str:
@@ -256,9 +275,15 @@ def app() -> FastAPI:
     def start():
         return _asset("index.html")
 
-    @api.get("/app.js")
-    def app_js():
-        return Response(_asset("app.js"), media_type="text/javascript; charset=utf-8")
+    @api.get("/found", response_class=HTMLResponse)
+    def found_page():
+        return _asset("found.html")
+
+    @api.get("/{name}.js")
+    def script(name: str):
+        if name not in ("app", "found", "result", "theme"):
+            raise HTTPException(404)
+        return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
 
     @api.get("/app.css")
     def app_css():
@@ -277,12 +302,25 @@ def app() -> FastAPI:
                 "state": j.state,
                 "attempts": j.attempts,
                 "error": j.error,
-                "title": _cached_title(j),
+                "title": _info(j)["title"],
                 "has_result": bool(j.result),
+                "finds": _info(j)["finds"],
             }
             for j in q.jobs()
         ]
         return {"counts": q.counts(), "jobs": items, "version": __version__}
+
+    @api.get("/api/found")
+    def found(q: Queue = Depends(queue)):
+        """Everything that was only shown, across all finished jobs, newest first."""
+        items = []
+        for j in reversed(q.jobs("done")):
+            info = _info(j)
+            if info["finds"]:
+                url = j.input if j.input.startswith(("http://", "https://")) else None
+                name = info["title"] or _display(j.input)
+                items.append({"id": j.id, "title": name, "url": url, "finds": info["finds"]})
+        return {"jobs": items}
 
     @api.post("/api/links")
     def add_links(body: Links, q: Queue = Depends(queue)):
