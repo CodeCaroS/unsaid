@@ -1,0 +1,48 @@
+# Start:   docker compose up -d --build
+# Öffnen:  http://localhost:8080
+# Stopp:   docker compose down        (Schlange, Modelle und Ergebnisse bleiben erhalten)
+
+services:
+  web:
+    build: .
+    image: unsaid:latest
+    command: ["unsaid-web", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      # nur auf diesem Rechner erreichbar; die Oberfläche hat kein Passwort
+      - "127.0.0.1:${UNSAID_PORT:-8080}:8080"
+    volumes:
+      - daten:/data
+      - ./ergebnisse:/ergebnisse
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/gesund')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    image: unsaid:latest
+    depends_on:
+      - web
+    command:
+      - unsaid-queue
+      - run
+      - --watch
+      - --aus
+      - /ergebnisse
+      - --modell
+      - ${UNSAID_MODELL:-large-v3-turbo}
+    volumes:
+      - daten:/data
+      - modelle:/cache
+      - ./ergebnisse:/ergebnisse
+    restart: unless-stopped
+    # Whisper und OCR brauchen viel Speicher; in Docker Desktop mindestens 6 GB RAM einstellen
+    deploy:
+      resources:
+        limits:
+          memory: ${UNSAID_RAM:-6g}
+
+volumes:
+  daten:    # Warteschlange (SQLite), geladene Videos, Uploads
+  modelle:  # Whisper-Modell (gut 1,5 GB, wird beim ersten Video geladen) und Ergebnis-Cache
