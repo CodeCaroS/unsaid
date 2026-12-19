@@ -1,0 +1,102 @@
+"""Queue without network or models: downloading and reading are replaced."""
+
+from pathlib import Path
+
+import pytest
+
+from unsaid import jobs
+from unsaid.core import Result
+from unsaid.net import UnsafeURL
+
+
+@pytest.fixture
+def q(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    return jobs.Queue()
+
+
+def _result(src: str) -> Result:
+    return Result(schema="unsaid/1", source=src, sha256="ab" * 32, kind="video", duration=1.0, language="en",
+                  transcript="hello", segments=[], screen_texts=[], only_on_screen=[], timeline=[], meta={})
+
+
+def test_links_in_text():
+    text = "Look:\n\nhttps://vm.tiktok.com/AAA/\n\n(https://vm.tiktok.com/BBB/), and more."
+    assert jobs.links_in_text(text) == ["https://vm.tiktok.com/AAA/", "https://vm.tiktok.com/BBB/"]
+
+
+def test_add_without_duplicates(q):
+    assert q.add(["https://a.example/1", "https://a.example/2"]) == (2, 0)
+    assert q.add(["https://a.example/1"]) == (0, 1)
+    assert q.counts()["pending"] == 2
+
+
+def test_run_with_error_duplicate_and_done(q, tmp_path, monkeypatch):
+    loaded = {"https://x/ok": "tiktok:1", "https://x/same": "tiktok:1", "https://x/broken": None}
+
+    def download(url, target):
+        if loaded[url] is None:
+            raise RuntimeError("404")
+        target.mkdir(parents=True, exist_ok=True)
+        f = target / "v.mp4"
+        f.write_bytes(b"x")
+        return f, loaded[url]
+
+    monkeypatch.setattr(jobs, "download", download)
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    q.add(["https://x/broken", "https://x/ok", "https://x/same"])
+
+    out = tmp_path / "out"
+    assert jobs.work(q, out) == 1
+    z = q.counts()
+    assert (z["done"], z["duplicate"], z["failed"], z["pending"]) == (1, 1, 1, 0)
+    broken = q.jobs("failed")[0]
+    assert broken.attempts == jobs.MAX_ATTEMPTS and "404" in broken.error
+    done = q.jobs("done")[0]
+    assert done.input == "https://x/ok" and Path(done.result).exists()
+    assert '"url": "https://x/ok"' in (out / "index.jsonl").read_text()
+
+    assert q.retry() == 1 and q.counts()["pending"] == 1
+
+
+def test_refused_link_fails_at_once(q, tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "download", lambda url, target: (_ for _ in ()).throw(UnsafeURL("private")))
+    q.add(["https://x/1"])
+    jobs.work(q, tmp_path / "out")
+    j = q.jobs("failed")[0]
+    assert j.attempts == 1 and j.error.startswith("Refused")
+
+
+def test_interrupted_run_is_reopened(q):
+    q.add(["https://x/1"])
+    j = q.next()
+    assert j.state == "running" and q.next() is None
+    assert q.recover() == 1 and q.counts()["pending"] == 1
+
+
+def test_local_file(q, tmp_path, monkeypatch):
+    f = tmp_path / "image.png"
+    f.write_bytes(b"x")
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    q.add([str(f), str(tmp_path / "missing.png")])
+    assert jobs.work(q, tmp_path / "out") == 1
+
+
+def test_update_rejects_unknown_columns(q):
+    q.add(["https://x/1"])
+    with pytest.raises(ValueError):
+        q.update(1, **{"state = 'done', input": "x"})
+
+
+def test_status_markdown(q, tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "download", lambda url, target: (_ for _ in ()).throw(RuntimeError("gone")))
+    q.add(["https://x/1", "https://x/2"])
+    jobs.work(q, tmp_path / "out", status_file=tmp_path / "s.md")
+    jobs.write_status(q, tmp_path / "s.md")
+    md = (tmp_path / "s.md").read_text()
+    assert "0 of 2 done" in md and "### Failed (2)" in md and "RuntimeError: gone" in md
+
+
+def test_download_checks_url_first(tmp_path):
+    with pytest.raises(UnsafeURL):
+        jobs.download("http://127.0.0.1/video.mp4", tmp_path)

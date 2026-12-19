@@ -1,0 +1,25 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please do not open a public issue for security problems. Report them privately through
+[GitHub's private vulnerability reporting](https://github.com/CodeCaroS/unsaid/security/advisories/new).
+
+Include what you found, how to reproduce it, and which version or commit you used. You will get an answer
+as soon as possible, usually within a week.
+
+## Supported versions
+
+Only the latest release on `main` gets security fixes.
+
+## Threat model in short
+
+unsaid is meant to run on your own computer, for you. Its defences are aimed at:
+
+- **websites you visit** that try to talk to the UI on `localhost` (cross-site requests, DNS rebinding),
+- **links you paste** that point at your own machine or network (server-side request forgery),
+- **files and captions** that contain markup (cross-site scripting in the result view),
+- **a compromised dependency or parser** inside the container (non-root, read-only file system, no capabilities).
+
+The web UI has no user accounts. If you expose it beyond `localhost`, set `UNSAID_PASSWORD` and put an
+HTTPS reverse proxy in front of it. See the Security section of the [README](README.md#security).
