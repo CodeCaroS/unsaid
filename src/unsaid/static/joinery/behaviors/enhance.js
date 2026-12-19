@@ -6,7 +6,7 @@
 // value in event.detail, e.g. joinery:confirm (HoldButton, ConfirmDialog), joinery:change (pressed option,
 // switch, checkbox, text, page, theme), joinery:close, joinery:cancel, joinery:run (command id),
 // joinery:add (File objects), joinery:retry / joinery:remove (file id), joinery:more, joinery:undo,
-// joinery:expire, joinery:decide (ids agreed to), joinery:copy (the value copied), joinery:clear (ActiveFilters), joinery:click (a Button that is not disabled or busy).
+// joinery:expire, joinery:decide (ids agreed to), joinery:change also for RangeSlider (number or [low, high]), joinery:copy (the value copied), joinery:clear (ActiveFilters), joinery:click (a Button that is not disabled or busy).
 //
 // What the app can change: every enhanced element has element.joinery = { get(key), set(key, value),
 // destroy() }, for the state a framework would hold: "open" (Dialog, ConfirmDialog, BottomSheet,
@@ -19,6 +19,7 @@ import { filterCommands, moveActive } from "./commands.js";
 import { readTheme, saveTheme, applyTheme, STORAGE_KEY } from "./theme-store.js";
 import { setVar } from "./css-var.js";
 import { placeTimeline } from "./timeline.js";
+import { moveThumb, placeRange, rangeText } from "./range.js";
 import { syncPopover, onPopoverClose, isOpen } from "./popover.js";
 import { copyText, COPY_TEXTS, COPIED_MS } from "./copy.js";
 import { fill, folded, toggleValue, refocusAfterRemove, watchStickyHeight } from "./chips.js";
@@ -76,6 +77,26 @@ const ENHANCERS = {
   },
 
   // SegmentedControl outside a ThemeSwitch (that one handles its own).
+  // Range slider: thumbs that cannot pass each other, the fill, the values in words; joinery:change with a
+  // number (one thumb) or [low, high].
+  ".jn-range": (el, c) => {
+    const track = el.querySelector(".jn-range__track");
+    const inputs = [...el.querySelectorAll(".jn-range__input")];
+    const out = el.querySelector(".jn-range__values");
+    const current = () => inputs.map(i => Number(i.value));
+    placeRange(track);
+    on(el, "input", event => {
+      const i = inputs.indexOf(event.target);
+      if (i < 0) return;
+      const next = moveThumb(current(), i, event.target.value);
+      event.target.value = String(next[i]);
+      for (const [k, input] of inputs.entries()) input.setAttribute("aria-valuetext", rangeText(el.dataset.format, next[k]));
+      if (out) out.textContent = next.map(v => rangeText(el.dataset.format, v)).join(` ${el.dataset.to ?? "to"} `);
+      placeRange(track);
+      emit(el, "change", inputs.length === 2 ? next : next[0]);
+    }, c);
+    return { get: key => (key === "value" ? (inputs.length === 2 ? current() : current()[0]) : undefined) };
+  },
   ".jn-segmented": (el, c) => {
     if (el.closest(".jn-theme-switch")) return;
     on(el, "click", event => {

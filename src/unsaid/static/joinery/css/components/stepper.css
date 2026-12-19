@@ -1,0 +1,22 @@
+/* Stepper: where you are in a wizard. A count line in words ("Step 2 of 4"), then the steps in a numbered list.
+   Done steps carry a check mark and may link back; the current step is marked with aria-current=step and a
+   filled mark; upcoming steps stay quiet. State shows in mark shape and weight, not only in color. In compact
+   windows only the marks and the current step's name remain; the count line says the rest. */
+.jn-stepper { display: grid; gap: var(--jn-space-2); }
+.jn-stepper__count { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); font-variant-numeric: tabular-nums; }
+.jn-stepper__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--jn-space-2) var(--jn-space-4); }
+.jn-stepper__step { display: flex; align-items: center; gap: var(--jn-space-2); min-height: var(--jn-size-target-min); color: var(--jn-color-quiet); }
+.jn-stepper__mark {
+  flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem;
+  border: 1px solid currentColor; border-radius: var(--jn-radius-round);
+  font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); font-variant-numeric: tabular-nums;
+}
+.jn-stepper__step--done { color: var(--jn-color-ink); }
+.jn-stepper__step--current { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); }
+.jn-stepper__step--current .jn-stepper__mark { color: var(--jn-color-paper); background: var(--jn-color-ink); border-color: var(--jn-color-ink); }
+.jn-stepper__label { overflow-wrap: anywhere; }
+.jn-stepper__link { display: inline-flex; align-items: center; gap: var(--jn-space-2); min-height: var(--jn-size-target-min); color: inherit; text-underline-offset: 3px; }
+@media (width < 600px) {
+  .jn-stepper__list { flex-wrap: nowrap; gap: var(--jn-space-2); }
+  .jn-stepper__step:not(.jn-stepper__step--current) .jn-stepper__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
