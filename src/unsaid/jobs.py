@@ -41,7 +41,7 @@ from .net import UnsafeURL, check_url, guarded, open_url
 STATES = ("pending", "running", "done", "failed", "duplicate")
 MAX_ATTEMPTS = 3
 _URL = re.compile(r"https?://[^\s<>\"')\]]+")
-_TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokv.com")
+_TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com")
 
 
 def home() -> Path:

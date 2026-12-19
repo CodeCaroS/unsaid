@@ -170,3 +170,16 @@ def test_keep_media(q, tmp_path, monkeypatch):
     q.add(["https://x/1"])
     jobs.work(q, tmp_path / "out")
     assert (jobs.home() / "media" / "1" / "v.mp4").exists()
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        ("https://p16-common-sign.tiktokcdn-us.com/a.jpeg", True),
+        ("https://p16-common-sign.tiktokcdn-eu.com/a.jpeg", True),  # what TikTok serves in Europe
+        ("https://tiktokcdn-eu.com.example.org/a.jpeg", False),
+        ("https://eviltiktokcdn-eu.com/a.jpeg", False),
+    ],
+)
+def test_tiktok_image_hosts(url, allowed):
+    assert jobs._is_tiktok(url) is allowed
