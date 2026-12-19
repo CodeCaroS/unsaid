@@ -158,3 +158,19 @@ def test_scripts_are_served_and_nothing_else(client):
         r = client.get(f"/{name}.js")
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert client.get("/web.js").status_code == 404
+
+
+def test_status_estimates_time_left(client, tmp_path):
+    _done_job(tmp_path, ["Canva"], [{"text": "Canva", "kind": "text", "start": 1.0}])
+    res = tmp_path / "out" / "r1.json"
+    d = json.loads(res.read_text())
+    d["meta"]["seconds"] = 60
+    res.write_text(json.dumps(d))
+    with jobs.Queue() as q:
+        q.add(["https://www.tiktok.com/@a/video/2", "https://www.tiktok.com/@a/video/3"])
+    d = client.get("/api/status").json()
+    assert d["eta"] == 120  # two waiting jobs at 60 s each
+    with jobs.Queue() as q:
+        q.remove(2)
+        q.remove(3)
+    assert client.get("/api/status").json()["eta"] is None  # nothing left to do

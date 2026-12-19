@@ -4,16 +4,20 @@
 @media (prefers-color-scheme: dark) { :root { --paper:#121212; --ink:#ededed; --quiet:#a8a8a8; --line:#333;
         --soft:#1c1c1c; --marker:#ffe14d; --said:#4a4a4a; --error:#ff8a80; --ok:#7fd69a; } }
 
-/* Second theme, from coolors.co/palette/e63946-f1faee-a8dadc-457b9d-1d3557. Powder blue with a red
-   underline is "only shown" here: red alone is too weak behind text to stay readable. */
-:root[data-theme=blue] { --paper:#f1faee; --ink:#1d3557; --quiet:#3b6a88; --line:#a8dadc; --soft:#e3f2ef;
-        --marker:#a8dadc; --marker-text:#1d3557; --marker-edge:#e63946; --said:#457b9d; --error:#c62834; --ok:#1d3557;
+/* Second theme, from coolors.co/palette/e63946-f1faee-a8dadc-457b9d-1d3557. The page stays white (or neutral
+   dark); the palette is only used as accents. Findings are powder blue with a red edge on the left: red alone
+   is too weak behind text to stay readable. */
+:root[data-theme=blue] { --paper:#fff; --ink:#1d3557; --quiet:#4f6b82; --line:#dce6ea; --soft:#f6f9fa;
+        --marker:#a8dadc; --marker-text:#1d3557; --marker-edge:#e63946; --said:#457b9d; --error:#c62834; --ok:#2f6f5e;
         color-scheme:light }
-@media (prefers-color-scheme: dark) { :root[data-theme=blue] { --paper:#1d3557; --ink:#f1faee; --quiet:#a8dadc;
-        --line:#457b9d; --soft:#24406a; --said:#457b9d; --error:#ff8f97; --ok:#a8dadc; color-scheme:dark } }
-:root[data-theme=blue] mark, :root[data-theme=blue] .find, :root[data-theme=blue] .block.only,
-:root[data-theme=blue] .sw.only { box-shadow:inset 0 -3px var(--marker-edge) }
-:root[data-theme=blue] h1 mark { background:none; color:var(--marker-edge); box-shadow:none }
+@media (prefers-color-scheme: dark) { :root[data-theme=blue] { --paper:#121417; --ink:#f1faee; --quiet:#a3b8c2;
+        --line:#2b343c; --soft:#1a1f24; --said:#457b9d; --error:#ff8f97; --ok:#a8dadc; color-scheme:dark } }
+:root[data-theme=blue] mark, :root[data-theme=blue] .find { box-shadow:inset 3px 0 var(--marker-edge) }
+:root[data-theme=blue] mark { padding-left:.4em }
+:root[data-theme=blue] .find { padding-left:11px }
+:root[data-theme=blue] h1 mark { background:none; color:var(--marker-edge); box-shadow:none; padding:0 }
+:root[data-theme=blue] .intake b, :root[data-theme=blue] .switch button[aria-pressed=true] { background:var(--said); color:#fff }
+:root[data-theme=blue] .state.running { border-color:var(--said); color:var(--said) }
 
 * { box-sizing:border-box }
 [hidden] { display:none !important }
@@ -57,11 +61,20 @@ input[type=checkbox], input[type=radio] { width:18px; height:18px; vertical-alig
 
 #msg { min-height:0; margin-top:12px; font-weight:600 }
 #msg.ok { color:var(--ok) } #msg.error { color:var(--error) }
-.summary { display:flex; gap:18px; flex-wrap:wrap; align-items:baseline; margin:18px 0 0; font-variant-numeric:tabular-nums }
+.summary { margin:18px 0 0; font-variant-numeric:tabular-nums }
+.summary p { display:flex; gap:14px; flex-wrap:wrap; align-items:baseline; margin:8px 0 0 }
+.bar { height:8px; border-radius:4px; background:var(--soft); border:1px solid var(--line); overflow:hidden }
+.bar span { display:block; height:100%; background:var(--ink); transition:width .4s ease-out }
+:root[data-theme=blue] .bar span { background:var(--said) }
 .summary #counts { font-weight:700; font-size:18px }
 
 ul.jobs { list-style:none; margin:0; padding:0 }
 ul.jobs li { padding:14px 0; border-top:1px solid var(--line); display:flex; gap:12px; align-items:flex-start }
+.actions { display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex-shrink:0 }
+.actions-remove { display:flex; gap:4px; align-items:center }
+.x.danger { color:var(--error); border-color:var(--error) }
+button.more { margin:8px 0 0; font-size:15px }
+h2 button.link { font-size:13px; font-weight:400; color:var(--quiet) }
 .body { flex:1; min-width:0; overflow-wrap:anywhere }
 .head { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; font-weight:600 }
 .src { color:var(--quiet); font-size:14px; font-weight:400 }
@@ -124,6 +137,7 @@ footer { margin-top:32px; font-size:14px }
 code { font:14px ui-monospace, Consolas, monospace; color:var(--quiet) }
 
 @media (max-width:600px) {
+  ul.jobs li { flex-wrap:wrap } .actions { flex-direction:row; width:100%; justify-content:flex-start }
   .lane { grid-template-columns:48px 1fr } .axis { margin-left:58px } .caption { margin-left:0 }
   header nav { margin-left:0; width:100% }
 }
