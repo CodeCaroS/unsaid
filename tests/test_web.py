@@ -165,8 +165,16 @@ def test_joinery_is_served_from_the_vendored_copy_only(client):
     assert client.get("/joinery/css/components/card.css").status_code == 200
     js = client.get("/joinery/behaviors/auto.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
-    for bad in ("../web.py", "css/../../web.py", "LICENSE", "VERSION", "css/nope.css", "behaviors/x.css",
-                "behaviors/%2e%2e/auto.js", "behaviors/..%2fweb.py"):
+    for bad in (
+        "../web.py",
+        "css/../../web.py",
+        "LICENSE",
+        "VERSION",
+        "css/nope.css",
+        "behaviors/x.css",
+        "behaviors/%2e%2e/auto.js",
+        "behaviors/..%2fweb.py",
+    ):
         assert client.get("/joinery/" + bad).status_code == 404, bad
     html = client.get("/").text
     assert 'href="/joinery/css/joinery.css"' in html and 'src="/joinery/behaviors/auto.js"' in html

@@ -160,11 +160,11 @@ uv run unsaid-web                          # the web UI on http://127.0.0.1:8080
 ```python
 from unsaid import read, read_all
 
-r = read("clip.mp4")           # a file or a photo-carousel folder -> Result
-r.only_on_screen               # the texts that are never said
-r.to_dict()                    # the JSON described below
+r = read("clip.mp4")  # a file or a photo-carousel folder -> Result
+r.only_on_screen  # the texts that are never said
+r.to_dict()  # the JSON described below
 
-for path, r in read_all("clips/"):   # generator, r is a Result or an Exception
+for path, r in read_all("clips/"):  # generator, r is a Result or an Exception
     ...
 ```
 
