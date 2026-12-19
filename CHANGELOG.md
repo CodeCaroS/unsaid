@@ -8,6 +8,8 @@
   - *Everything only shown* (`/found`) collects them across all videos, filterable, with a copy button.
   - Drop files anywhere on the page. Plain black and white otherwise, in light and dark mode.
   - A second theme, *blue* (navy, powder blue and red), switched in the header and remembered in the browser.
+  - Easier to use: numbered steps for links and files, Ctrl + Enter adds links, a clear state label on every job, a visible *Remove* button, a click on a marked line copies it, a legend on the result page, a short how-to while the queue is empty, larger text and targets, visible keyboard focus.
+- New logo: the wordmark is now set in a sans-serif (Inter Bold) with the highlighted "un", and adapts to dark mode. The mark keeps the three caption lines and the highlighter.
 
 - Captions that wrap over several lines become one line in `only_on_screen`, so a tool name split over two lines is no longer two fragments. Stacked list items stay separate.
 - A caption or transcript can no longer add sections or highlighted items to the result page: block markers at line starts are escaped in the Markdown.

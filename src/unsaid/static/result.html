@@ -2,8 +2,16 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>unsaid · result __ID__</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/app.css"><script src="/theme.js"></script></head>
 <body><main>
-<p class="crumbs"><a href="/">← queue</a> · <a href="/found">everything only shown</a> · <a href="/results/__ID__.md">Markdown</a> · <a href="/results/__ID__.json">JSON</a> · <button class="link theme" data-theme-toggle>Theme</button></p>
-<section id="lanes" data-id="__ID__" hidden></section>
+<p class="crumbs"><a href="/">← queue</a> · <a href="/found">everything only shown</a> · <a href="/results/__ID__.md">Markdown</a> · <a href="/results/__ID__.json">JSON</a><span class="switch" data-theme-switch></span></p>
+<section id="lanes" data-id="__ID__" hidden>
+  <h2 class="lead">Said and shown, side by side</h2>
+  <ul class="legend">
+    <li><span class="sw said"></span>said</li>
+    <li><span class="sw echo"></span>shown and said (subtitles)</li>
+    <li><span class="sw only"></span>shown, never said</li>
+    <li><span class="sw other"></span>shown briefly or on a page in the video</li>
+  </ul>
+</section>
 <article class="result">__MD__</article>
 </main>
 <script src="/result.js"></script>

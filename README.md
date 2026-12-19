@@ -36,7 +36,12 @@ It works on videos, single images and photo carousels (a folder of images with o
   <img src="docs/screenshots/result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
 </p>
 
-In the web UI, yellow means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a filter for links and a button that copies them as plain text.
+In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. The page comes in two themes, *plain* and *blue*, each in light and dark; the switch is at the top right.
+
+<p align="center">
+  <img src="docs/screenshots/found.png" alt="Everything only shown: the marked lines of all videos, searchable" width="420">
+  <img src="docs/screenshots/queue-blue.png" alt="The queue in the blue theme" width="420">
+</p>
 
 ## Quick start (Docker)
 

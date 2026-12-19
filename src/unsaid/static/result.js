@@ -28,12 +28,12 @@ function lane(name, items, dur, caption) {
   const track = el("div", undefined, "track");
   const placed = stack(items);
   const rows = Math.max(1, ...placed.map(p => p.row + 1));
-  track.style.height = (rows * 16 + 4) + "px";
+  track.style.height = (rows * 20 + 6) + "px";
   for (const it of placed) {
     const b = el("button", undefined, "block " + it.cls);
     b.style.left = (100 * it.start / dur) + "%";
     b.style.width = Math.max(0.6, 100 * (it.end - it.start) / dur) + "%";
-    b.style.top = (it.row * 16 + 2) + "px";
+    b.style.top = (it.row * 20 + 3) + "px";
     const label = time(it.start) + "–" + time(it.end) + " · " + it.text;
     b.setAttribute("aria-label", label);
     const show = () => { caption.textContent = label; caption.className = "caption " + it.cls; };
@@ -52,13 +52,13 @@ async function draw() {
   const said = r.segments.map(s => ({start: s.start, end: s.end, text: s.text, cls: "said"}));
   const shown = r.screen_texts.filter(s => !s.busy && s.start != null).map(s => ({
     start: s.start, end: s.end, text: s.text, cls: only.has(s.text) ? "only" : s.spoken ? "echo" : "other"}));
-  const caption = el("p", "Point at a block to read it. Marked: shown and never said.", "caption quiet");
+  const caption = el("p", "Point at or tab to a block to read it.", "caption quiet");
   const axis = el("div", undefined, "axis");
   const step = dur > 300 ? 60 : dur > 90 ? 30 : dur > 30 ? 10 : 5;
   for (let t = 0; t <= dur; t += step) {
     const tick = el("span", time(t)); tick.style.left = (100 * t / dur) + "%"; axis.append(tick);
   }
-  lanes.append(lane("said", said, dur, caption), lane("shown", shown, dur, caption), axis, caption);
+  lanes.append(lane("Said", said, dur, caption), lane("Shown", shown, dur, caption), axis, caption);
   lanes.hidden = false;
 }
 
