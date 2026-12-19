@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml"><img src="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/python-3.10–3.13-2f5d50" alt="Python 3.10–3.13">
+  <img src="https://img.shields.io/badge/python-3.11–3.13-2f5d50" alt="Python 3.11–3.13">
   <img src="https://img.shields.io/badge/license-MIT-2f5d50" alt="MIT license">
 </p>
 
