@@ -1,22 +1,24 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>unsaid · result __ID__</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/app.css"><script src="/theme.js"></script></head>
-<body>
-<a class="skip" href="#content">Skip to content</a>
-<header class="top"><a class="home" href="/"><img src="/logo.svg" alt="unsaid, start page"></a><span class="h1like" aria-hidden="true"><mark>un</mark>said</span>
-  <nav aria-label="Main"><a href="/">← All videos</a><span class="switch" data-theme-switch></span></nav></header>
-<main id="content" tabindex="-1">
+<title>unsaid · result __ID__</title><link rel="icon" href="/logo.svg">
+<script src="/joinery/behaviors/theme-boot.js" data-key="unsaid-look"></script>
+<link rel="stylesheet" href="/joinery/css/joinery.css"><link rel="stylesheet" href="/app.css">
+<script type="module" src="/joinery/behaviors/auto.js"></script></head>
+<body class="jn-root">
+<header class="jn-appbar page">
+  <a class="jn-skip" href="#content">Skip to content</a>
+  <a class="jn-appbar__home" href="/"><span class="jn-appbar__logo"><img src="/logo.svg" alt="" width="32" height="32"></span><span class="jn-appbar__title"><mark class="jn-mark">un</mark>said</span></a>
+  <nav class="jn-appbar__nav" aria-label="Main"><ul class="jn-appbar__list"><li><a class="jn-appbar__item" href="/">← All videos</a></li></ul></nav>
+  <div class="jn-appbar__end" data-look></div>
+</header>
+<main id="content" class="page narrow" tabindex="-1">
 <p class="exports">Download this result: <a href="/results/__ID__.md">Markdown</a> <a href="/results/__ID__.json">JSON</a></p>
-<section id="lanes" data-id="__ID__" hidden>
-  <h2>Said and shown, side by side</h2>
-  <ul class="legend">
-    <li><span class="sw said"></span>said</li>
-    <li><span class="sw echo"></span>shown and said (subtitles)</li>
-    <li><span class="sw only"></span>shown, never said</li>
-    <li><span class="sw other"></span>shown briefly or on a page in the video</li>
-  </ul>
+<section id="lanes" class="lanes" data-id="__ID__" aria-labelledby="lanes-title" hidden>
+  <h2 id="lanes-title">Said and shown, side by side</h2>
 </section>
-<article class="result">__MD__</article>
+<article class="result jn-prose">__MD__</article>
 </main>
-<script src="/result.js"></script>
+<div class="jn-toast jn-toast--plain" id="toast" role="status" data-duration="2500"></div>
+<script src="/ui.js"></script>
+<script type="module" src="/result.js"></script>
 </body></html>

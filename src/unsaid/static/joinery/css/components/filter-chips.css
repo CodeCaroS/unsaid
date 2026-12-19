@@ -1,0 +1,21 @@
+/* Filter chips: toggles that narrow a list, one per option, with an optional count. Not pills
+   (anti-pattern 1): the smallest radius. The edge is a control's edge (anti-pattern 8), 3:1 against the
+   paper. A pressed chip is filled and gets a check mark, so the state is not told by color alone.
+   Past `visible` options the rest fold behind "Show n more"; a chosen chip never folds away. */
+.jn-chips { display: grid; gap: var(--jn-space-2); justify-items: start; border: 0; margin: 0; padding: 0; min-width: 0; }
+.jn-chips__label { font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); }
+.jn-chips__list { display: flex; flex-wrap: wrap; gap: var(--jn-space-2); margin: 0; padding: 0; list-style: none; }
+.jn-chip {
+  display: inline-flex; align-items: center; gap: var(--jn-space-1);
+  min-height: var(--jn-size-target-min); padding: 2px var(--jn-space-2);
+  font: inherit; font-size: var(--jn-text-s); line-height: var(--jn-leading-tight);
+  color: var(--jn-color-ink); background: var(--jn-color-paper);
+  border: 1px solid var(--jn-color-quiet); border-radius: var(--jn-radius-s); cursor: pointer;
+}
+.jn-chip:hover { background: var(--jn-color-soft); }
+.jn-chip[aria-pressed="true"] { color: var(--jn-color-paper); background: var(--jn-color-ink); border-color: var(--jn-color-ink); }
+.jn-chip[aria-pressed="true"]::before { content: "✓" / ""; font-weight: var(--jn-weight-bold); }
+.jn-chip__label { overflow-wrap: anywhere; }
+.jn-chip__count { font-variant-numeric: tabular-nums; color: var(--jn-color-quiet); }
+.jn-chip[aria-pressed="true"] .jn-chip__count { color: inherit; }
+.jn-chips__more { justify-self: start; }

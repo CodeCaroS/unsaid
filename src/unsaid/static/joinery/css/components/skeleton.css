@@ -1,0 +1,6 @@
+/* Skeleton: static grey blocks in the shape of the content to come, on the recessed surface color. No shimmer:
+   movement distracts and needs a reduced-motion branch; the line that shows work is ProgressLine. */
+.jn-skeleton { display: grid; gap: var(--jn-space-2); }
+.jn-skeleton__media { display: block; aspect-ratio: 16 / 9; border-radius: var(--jn-radius-l); background: var(--jn-color-soft); }
+.jn-skeleton__line { display: block; height: 0.75em; border-radius: var(--jn-radius-s); background: var(--jn-color-soft); }
+.jn-skeleton__line:last-child:not(:first-child) { width: 60%; }

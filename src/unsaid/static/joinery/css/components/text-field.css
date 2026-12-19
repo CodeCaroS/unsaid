@@ -1,0 +1,20 @@
+/* Text field: label above, hint or error below, never a placeholder instead of a label. */
+.jn-field { display: grid; gap: var(--jn-space-1); }
+.jn-field__label { font-weight: var(--jn-weight-bold); }
+.jn-field__control {
+  width: 100%; min-height: var(--jn-size-target);
+  padding: var(--jn-space-2) var(--jn-space-3);
+  font: inherit; font-size: max(var(--jn-text-m), 1em); /* never below 16px: iOS zooms into smaller fields */
+  border: 1px solid var(--jn-color-quiet); border-radius: var(--jn-radius-m); /* 3:1 against paper */
+  background: var(--jn-color-paper); color: inherit; caret-color: var(--jn-color-ink);
+}
+textarea.jn-field__control { min-height: calc(var(--jn-size-target) * 2.2); resize: vertical; }
+.jn-field__control:hover { border-color: var(--jn-color-ink); }
+.jn-field__control[aria-invalid="true"] { border-color: var(--jn-color-error); border-width: 2px; }
+.jn-field__hint { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-field__error { margin: 0; font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); color: var(--jn-color-error); }
+/* Shake on error: set by shake() from behaviors/shake.js after a failed submit; plays once, on this field only. */
+@media (prefers-reduced-motion: no-preference) {
+  .jn-field[data-shake] .jn-field__control { animation: jn-field-shake var(--jn-motion-slow) var(--jn-motion-ease); }
+}
+@keyframes jn-field-shake { 20%, 60% { translate: calc(var(--jn-space-2) * -1) 0; } 40%, 80% { translate: var(--jn-space-2) 0; } }

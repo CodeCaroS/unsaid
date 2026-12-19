@@ -1,0 +1,2 @@
+/* ThemeSwitch: the color mode and the theme side by side, each a segmented control. */
+.jn-theme-switch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2); }

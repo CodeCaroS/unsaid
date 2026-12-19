@@ -1,0 +1,37 @@
+/* Bottom sheet: a modal Dialog anchored to the bottom edge. It slides up instead of scaling in, can be
+   dragged down by its bar, and always has a visible close button. Content scrolls inside; scrolling never
+   leaks into the page behind, and the home indicator's safe area stays free. */
+.jn-dialog.jn-sheet {
+  box-sizing: border-box; width: min(40rem, 100%); max-width: none; max-height: 85dvh;
+  margin: auto auto 0; padding: 0 var(--jn-space-4) calc(var(--jn-space-4) + env(safe-area-inset-bottom));
+  border-bottom: 0; border-radius: var(--jn-radius-l) var(--jn-radius-l) 0 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  scale: none;
+  transition: translate var(--jn-motion-slow) var(--jn-motion-ease), opacity var(--jn-motion-fast) var(--jn-motion-ease),
+    overlay var(--jn-motion-slow) allow-discrete, display var(--jn-motion-slow) allow-discrete;
+}
+.jn-dialog.jn-sheet:not([open]) { translate: 0 100%; scale: none; opacity: 1; }
+@starting-style { .jn-dialog.jn-sheet[open] { translate: 0 100%; scale: none; opacity: 1; } }
+.jn-dialog.jn-sheet[data-dragging] { transition: none; }
+.jn-sheet__bar {
+  position: sticky; top: 0; z-index: 1;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--jn-space-2);
+  padding: var(--jn-space-4) 0 var(--jn-space-2); background: var(--jn-color-raised);
+  touch-action: none; cursor: grab;
+}
+.jn-sheet__grabber {
+  position: absolute; top: var(--jn-space-2); left: 50%; translate: -50% 0;
+  width: var(--jn-space-6); height: var(--jn-space-1); border-radius: var(--jn-radius-round); background: var(--jn-color-line);
+}
+.jn-sheet__bar .jn-dialog__title { margin: 0; }
+.jn-sheet__close {
+  display: inline-grid; place-items: center; min-width: var(--jn-size-target); min-height: var(--jn-size-target);
+  padding: 0; font: inherit; font-size: var(--jn-text-l); line-height: 1;
+  color: inherit; background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
+}
+.jn-sheet__close:hover { background: var(--jn-color-soft); }
+@media (prefers-reduced-motion: reduce) {
+  .jn-dialog.jn-sheet, .jn-dialog.jn-sheet:not([open]) { translate: none; }
+  .jn-dialog.jn-sheet:not([open]) { opacity: 0; }
+  @starting-style { .jn-dialog.jn-sheet[open] { translate: none; opacity: 0; } }
+}

@@ -1,0 +1,37 @@
+/* Forced colors (Windows high contrast and similar): the browser replaces every color with a few system
+   colors and drops backgrounds. Wherever joinery shows a state with a background (pressed, checked,
+   filled, current), that state gets a system color here, so it doesn't vanish. Checked in
+   tests/behavior/forced-colors.test.js with forced colors emulated. */
+@media (forced-colors: active) {
+  /* Pressed, checked, filled: Highlight on, Canvas off. forced-color-adjust: none keeps these exact pairs. */
+  .jn-segmented__option[aria-pressed="true"],
+  .jn-chip[aria-pressed="true"],
+  .jn-switch[aria-checked="true"] .jn-switch__track,
+  .jn-progress__fill,
+  .jn-hold__fill,
+  .jn-rail__item[aria-current="page"]::before,
+  .jn-bar__item[aria-current="page"]::before,
+  .jn-drawer__item[aria-current="page"]::before,
+  .jn-badge,
+  .jn-status--running::before,
+  .jn-button[aria-busy="true"]::after {
+    forced-color-adjust: none; background: Highlight; color: HighlightText;
+  }
+  /* Segmented control: the separators are gaps over the control's ground, so the ground keeps a line color. */
+  .jn-segmented { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
+  .jn-segmented__option:not([aria-pressed="true"]) { forced-color-adjust: none; background: Canvas; color: CanvasText; }
+  .jn-switch__track, .jn-progress { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  .jn-switch__thumb { forced-color-adjust: none; background: CanvasText; }
+  .jn-switch[aria-checked="true"] .jn-switch__thumb { background: HighlightText; }
+  /* The active command and the current rail item: an outline instead of the soft background. */
+  .jn-command__option[aria-selected="true"],
+  .jn-rail__item[aria-current="page"],
+  .jn-drawer__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* Floating surfaces lose their fill; an edge keeps them apart from the page. */
+  .jn-tooltip__bubble, .jn-toast__box, .jn-dialog, .jn-consent, .jn-popover__panel { border: 1px solid CanvasText; }
+  /* The marker keeps the system's own highlight pair. */
+  .jn-mark { forced-color-adjust: none; background: Mark; color: MarkText; }
+  /* Placeholders stay visible as placeholders. */
+  .jn-skeleton__media, .jn-skeleton__line { forced-color-adjust: none; background: GrayText; }
+  .jn-upload__zone[data-dragging] { border-color: Highlight; }
+}

@@ -1,0 +1,8 @@
+/* The marker. The plain theme's only accent: use it for the one thing a reader must not miss. */
+.jn-mark {
+  background: var(--jn-color-marker); color: var(--jn-color-marker-text);
+  padding: 0 .2em; border-radius: var(--jn-radius-s);
+  box-shadow: inset 3px 0 var(--jn-color-marker-edge);
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+:root[data-theme="blue"] .jn-mark { padding-left: .4em; }

@@ -1,0 +1,18 @@
+/* Breadcrumbs: one line of links to the ancestors, then the current page as plain text. Separators are drawn by
+   CSS with empty alternative text, so screen readers hear a list of links, not slashes. In compact windows only
+   the parent and the current page stay, and the links grow to full touch targets. */
+.jn-crumbs__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; font-size: var(--jn-text-s); }
+.jn-crumbs__item { display: flex; align-items: center; min-width: 0; }
+.jn-crumbs__item + .jn-crumbs__item::before {
+  content: "/" / ""; padding-inline: var(--jn-space-2); color: var(--jn-color-quiet);
+}
+.jn-crumbs__link { color: var(--jn-color-quiet); text-underline-offset: 3px; }
+.jn-crumbs__link:hover { color: var(--jn-color-ink); }
+.jn-crumbs__current { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); }
+@media (width < 600px) {
+  .jn-crumbs__list { flex-wrap: nowrap; }
+  .jn-crumbs__item:not(:nth-last-child(-n + 2)) { display: none; }
+  .jn-crumbs__item:nth-last-child(2)::before { content: none; }
+  .jn-crumbs__link { display: inline-flex; align-items: center; min-height: var(--jn-size-target); }
+  .jn-crumbs__current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

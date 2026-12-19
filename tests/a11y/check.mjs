@@ -8,7 +8,8 @@ const axeSource = require("fs").readFileSync(require.resolve("axe-core/axe.min.j
 
 const base = process.argv[2] || "http://127.0.0.1:8099";
 const PAGES = ["/", "/results/1", "/results/3"];
-const LOOKS = [["light", "plain"], ["dark", "plain"], ["light", "blue"], ["dark", "blue"]];
+// Every joinery theme unsaid offers, light and dark
+const LOOKS = ["plain", "blue", "contrast", "csv", "pencil"].flatMap(t => [["light", t], ["dark", t]]);
 let failed = 0;
 const fail = (where, msg) => { failed++; console.log(`✗ ${where}: ${msg}`); };
 
@@ -17,7 +18,7 @@ for (const [mode, theme] of LOOKS) {
   for (const path of PAGES) {
     const where = `${path} (${mode}, ${theme})`;
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });  // only so axe can be injected
-    await page.addInitScript(([m, t]) => { localStorage.setItem("unsaid-mode", m); localStorage.setItem("unsaid-theme", t); }, [mode, theme]);
+    await page.addInitScript(([m, t]) => { localStorage.setItem("unsaid-look", JSON.stringify({ scheme: m, theme: t })); }, [mode, theme]);
     await page.goto(base + path); await page.waitForTimeout(500);
     await page.addScriptTag({ content: axeSource });
     const r = await page.evaluate(() => axe.run(document, {
@@ -34,8 +35,9 @@ for (const path of PAGES) {
   if (over > 1) fail(`${path} at 320 px`, `scrolls sideways by ${over} px`);
   // Target size: every control at least 24 × 24 px or with room around it (WCAG 2.5.8, simplified: size only)
   const small = await page.evaluate(() => [...document.querySelectorAll("button, a, input, select, summary, [tabindex]")]
-    // links inside a sentence and inputs inside their (larger) label are exempt
-    .filter(e => e.offsetParent !== null && !e.closest("p:not(.card-foot):not(.card-tags):not(.by), label"))
+    // links inside a sentence and inputs inside their (larger) label are exempt, and so is a card's title
+    // link, whose ::after covers the whole card
+    .filter(e => e.offsetParent !== null && !e.closest("p, label") && !e.matches(".jn-card__link"))
     .map(e => [e, e.getBoundingClientRect()]).filter(([, b]) => b.width && (b.width < 24 || b.height < 24))
     .map(([e, b]) => `${e.tagName.toLowerCase()}${e.className ? "." + String(e.className).split(" ")[0] : ""} "${(e.textContent || "").trim().slice(0, 20)}" ${Math.round(b.width)}×${Math.round(b.height)}`));
   for (const s of small) fail(`${path} target`, s);

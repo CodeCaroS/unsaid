@@ -1,0 +1,7 @@
+/* List group: a heading with the number of items, the rows, and a link to all of them when only some are
+   shown. The count sits beside the heading in tabular figures, quiet, so the eye reads the name first. */
+.jn-group { margin-block: var(--jn-space-4); }
+.jn-group__title { display: flex; align-items: baseline; gap: var(--jn-space-2); margin: 0 0 var(--jn-space-1); font-size: var(--jn-text-m); }
+.jn-group__count { color: var(--jn-color-quiet); font-weight: var(--jn-weight-regular); font-variant-numeric: tabular-nums; }
+.jn-group__list { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--jn-color-ink); }
+.jn-group__more { display: inline-flex; align-items: center; min-height: var(--jn-size-target); margin-top: var(--jn-space-1); }

@@ -1,33 +1,27 @@
 "use strict";
 // The queue part of the start page: adding links and files, and what is not finished yet.
-// Finished videos are cards in the library below (library.js).
+// Finished videos are cards in the library below (library.js). Markup: joinery's ListGroup, ListRow,
+// StatusTag, ListSummary, ProgressLine, StatusMessage, FileUpload and EmptyState.
+(() => {
+const {el, button, label, call, setRead} = unsaid;
 const NAMES = {running: "Running", failed: "Failed", pending: "Waiting", duplicate: "Duplicates"};
-const STATE = {running: "reading", failed: "failed", pending: "waiting", done: "done", duplicate: "duplicate"};
+const TAG = {running: ["Reading", "running"], failed: ["Failed", "failed"], pending: ["Waiting", ""],
+             duplicate: ["Duplicate", ""]};
 const ORDER = ["running", "failed", "pending", "duplicate"];
-const FOLD = {pending: 3, duplicate: 0};  // a long queue folds, so the library stays in view  // rows shown before "show all"
+const FOLD = {pending: 3, duplicate: 0};  // rows shown before "Show all": a long queue folds, so the library stays in view
 let lastDone = null, lastDrawn = "";
 const open = new Set();        // groups the user unfolded; kept across refreshes
 const $ = id => document.getElementById(id);
 
-// ---------------------------------------------------------------- small helpers
-
-async function call(url, opts = {}) {
-  opts.headers = Object.assign({"X-Unsaid": "1"}, opts.headers || {});
-  const r = await fetch(url, opts);
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : r.statusText);
-  return d;
-}
-
-function el(tag, text, cls) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (cls) e.className = cls;
-  return e;
-}
-
 function say(t, kind = "ok") {
-  const m = $("msg"); m.textContent = t; m.className = t ? kind : "";
+  const m = $("msg");
+  m.replaceChildren();
+  if (t) {
+    const p = el("p", undefined, "jn-message jn-message--" + kind);
+    const icon = el("span", kind === "ok" ? "✓" : "!", "jn-message__icon"); icon.setAttribute("aria-hidden", "true");
+    p.append(icon, el("span", t, "jn-message__text"));
+    m.append(p);
+  }
   clearTimeout(say.timer); if (kind === "ok" && t) say.timer = setTimeout(() => say(""), 6000);
 }
 
@@ -35,19 +29,11 @@ const safeLink = url => /^https?:\/\//i.test(url) ? url : null;
 const host = url => new URL(url).hostname.replace(/^www\./, "");
 
 function duration(s) {
-  if (s < 90) return "less than 2 minutes";
+  if (s < 90) return "less than 2 minutes left";
   const m = Math.round(s / 60);
-  if (m < 90) return "about " + m + " minutes";
+  if (m < 90) return "about " + m + " min left";
   const h = Math.floor(m / 60), r = m % 60;
-  return "about " + h + " h" + (r ? " " + r + " min" : "");
-}
-
-// "Read" is the user's own bookkeeping (taken over into notes), so it lives in this browser
-const READ_KEY = "unsaid-read";
-function readSet() { try { return new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch { return new Set(); } }
-function setRead(id, on) {
-  const s = readSet(); if (on) s.add(id); else s.delete(id);
-  try { localStorage.setItem(READ_KEY, JSON.stringify([...s])); } catch { /* storage off */ }
+  return "about " + h + " h" + (r ? " " + r + " min" : "") + " left";
 }
 
 // What to do about the errors people actually run into, in plain words
@@ -60,49 +46,53 @@ const HINTS = [
 ];
 const hint = err => (HINTS.find(([re]) => re.test(err)) || [null, ""])[1];
 
-function action(text, fn, cls = "x") {
-  const b = el("button", text, cls); b.type = "button"; b.addEventListener("click", fn); return b;
-}
-
 function removeButton(j) {
   // Removing also deletes the upload, so it asks once, inline, without a dialog
-  const box = el("span", undefined, "actions-remove");
-  const ask = action("Remove", () => {
-    box.replaceChildren(el("span", "Remove?", "small"),
-      action("Yes", async () => {
-        try { await call("/api/jobs/" + j.id, {method: "DELETE"}); setRead(j.id, false); refresh(); }
-        catch (e) { say(e.message, "error"); }
-      }, "x danger"),
-      action("No", () => box.replaceChildren(ask), "x"));
-    box.querySelector(".danger").focus();
+  const box = el("span", undefined, "confirm");
+  const ask = button("Remove", "jn-button--quiet jn-button--small",
+                     {"aria-label": "Remove " + (j.title || "#" + j.id) + " from the queue", "data-key": "remove-" + j.id});
+  ask.addEventListener("click", () => {
+    const yes = button("Yes, remove", "jn-button--danger jn-button--small", {"data-confirm": ""});
+    const no = button("Keep", "jn-button--quiet jn-button--small");
+    yes.addEventListener("click", async () => {
+      try { await call("/api/jobs/" + j.id, {method: "DELETE"}); setRead(j.id, false); refresh(); }
+      catch (e) { say(e.message, "error"); }
+    });
+    no.addEventListener("click", () => { box.replaceChildren(ask); ask.focus(); });
+    box.replaceChildren(el("span", "Remove?", "confirm-q"), yes, no);
+    yes.focus();
   });
-  ask.setAttribute("aria-label", "Remove #" + j.id + " from the queue"); ask.dataset.key = "remove-" + j.id;
   box.append(ask);
   return box;
 }
 
-function row(j, group) {
-  const li = el("li", undefined, j.state);
-  const body = el("div", undefined, "body");
+function row(j) {
+  const li = el("li", undefined, "jn-row");
+  const [word, tone] = TAG[j.state];
+  li.append(el("span", word, "jn-status jn-row__state" + (tone ? " jn-status--" + tone : "")));
+  const body = el("div", undefined, "jn-row__body");
   const url = safeLink(j.input);
-  const head = el("div", undefined, "head");
-  if (j.state !== "done") head.append(el("span", STATE[j.state], "state " + j.state));
-  const name = el("span", j.title || j.input);
-  head.append(name);
-  if (url && j.title) {
-    const src = el("a", host(url), "src"); src.href = url; src.target = "_blank"; src.rel = "noopener noreferrer";
-    head.append(src);
+  const title = el("p", undefined, "jn-row__title");
+  if (url) {
+    const a = el("a", j.title || j.input, "jn-row__link"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    title.append(a);
+  } else title.textContent = j.title || j.input;
+  body.append(title);
+  const source = j.state === "running" ? "downloading and reading, this takes about as long as the video"
+    : j.state === "duplicate" ? "same video as another link in the queue" : url && j.title ? host(url) : "";
+  if (source) body.append(el("p", source, "jn-row__source"));
+  if (j.state === "running") {
+    const bar = el("div", undefined, "jn-progress jn-row__progress");
+    bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", "Reading " + (j.title || "#" + j.id));
+    bar.append(el("span", undefined, "jn-progress__fill"));
+    body.append(bar);
   }
-  body.append(head);
-  if (j.state === "running") body.append(el("div", "downloading and reading, this takes about as long as the video", "quiet small"));
-  if (j.state === "duplicate") body.append(el("div", "same video as another link in the queue", "quiet small"));
   if (j.error && j.state !== "done") {
-    body.append(el("div", j.error + " (attempt " + j.attempts + ")", "err"));
-    if (hint(j.error)) body.append(el("div", hint(j.error), "small"));
+    body.append(el("p", j.error + " (attempt " + j.attempts + ")", "jn-row__error"));
+    if (hint(j.error)) body.append(el("p", hint(j.error), "jn-row__hint"));
   }
   li.append(body);
-
-  const acts = el("div", undefined, "actions");
+  const acts = el("div", undefined, "jn-row__actions");
   if (j.state !== "running") acts.append(removeButton(j));
   li.append(acts);
   return li;
@@ -116,33 +106,46 @@ function progress(d) {
   const text = work ? c.done + " of " + work + " done" + (parts.length ? " · " + parts.join(" · ") : "")
     : "Nothing in the queue yet.";
   if ($("counts").textContent !== text) $("counts").textContent = text;  // announced only when it changes
-  $("eta").textContent = d.eta ? "· " + duration(d.eta) + " left" : "";
-  const bar = $("bar");
+  $("eta").textContent = d.eta ? duration(d.eta) : ""; $("eta").hidden = !d.eta;
+  const bar = $("bar"), pct = Math.round(100 * c.done / Math.max(1, work));
   bar.hidden = !(c.pending || c.running);
-  bar.setAttribute("aria-valuenow", String(Math.round(100 * c.done / Math.max(1, work))));
-  bar.firstElementChild.style.width = (100 * c.done / Math.max(1, work)) + "%";
+  if (bar.joinery) bar.joinery.set("value", pct); else bar.setAttribute("aria-valuenow", String(pct));
   $("retry").hidden = !c.failed;
 }
 
 function group(state, items) {
-  const frag = document.createDocumentFragment();
-  if (!items.length) return frag;
+  if (!items.length) return document.createDocumentFragment();
+  const box = el("section", undefined, "jn-group");
+  const id = "group-" + state;
+  box.setAttribute("aria-labelledby", id);
+  const head = el("h2", NAMES[state] + " ", "jn-group__title"); head.id = id;
+  head.append(el("span", String(items.length), "jn-group__count"));
+  box.append(head);
   const limit = open.has(state) ? Infinity : FOLD[state] ?? Infinity;
-  const head = el("h2", NAMES[state] + " · " + items.length);
-  frag.append(head);
-  if (limit === 0) {
-    head.append(" ", action("show", () => { open.add(state); refresh(); }, "link small"));
-    return frag;
+  const toggle = (text, on) => {
+    const b = button(text, "jn-button--quiet jn-button--small jn-group__more", {"data-key": "more-" + state});
+    b.addEventListener("click", () => { if (on) open.add(state); else open.delete(state); refresh(); });
+    return b;
+  };
+  if (limit > 0) {
+    const ul = el("ul", undefined, "jn-group__list");
+    items.slice(0, limit).forEach(j => ul.append(row(j)));
+    box.append(ul);
   }
-  const ul = el("ul", undefined, "jobs");
-  items.slice(0, limit).forEach(j => ul.append(row(j, state)));
-  frag.append(ul);
-  if (items.length > limit) {
-    frag.append(action("Show all " + items.length, () => { open.add(state); refresh(); }, "link more"));
-  } else if (open.has(state) && FOLD[state] !== undefined) {
-    frag.append(action("Show fewer", () => { open.delete(state); refresh(); }, "link more"));
-  }
-  return frag;
+  if (items.length > limit) box.append(toggle(limit ? "Show all " + items.length : "Show them", true));
+  else if (open.has(state) && FOLD[state] !== undefined) box.append(toggle("Show fewer", false));
+  return box;
+}
+
+function howItWorks() {
+  const box = el("div", undefined, "jn-empty");
+  box.append(el("p", "How it works", "jn-empty__title"));
+  ["Paste one or more links above, or drop files on this page.",
+   "unsaid downloads each video and reads the speech and the text on screen.",
+   "Every finished video becomes a card in the library below. What was shown but never said is marked; " +
+   "click a marked line to copy it, and mark a video as read once you have taken over what you need."]
+    .forEach(t => box.append(el("p", t, "jn-empty__text")));
+  return box;
 }
 
 async function refresh() {
@@ -159,19 +162,11 @@ async function refresh() {
   // Rebuild only when something changed, and never under an open "Remove?" question
   const groups = $("groups");
   const drawn = JSON.stringify([d.jobs.filter(j => j.state !== "done"), [...open]]);
-  if (drawn === lastDrawn || groups.querySelector(".danger")) return footer(d);
+  if (drawn === lastDrawn || groups.querySelector("[data-confirm]")) return footer(d);
   lastDrawn = drawn;
   const focusKey = document.activeElement?.dataset?.key;
   groups.replaceChildren();
-  if (!d.jobs.length) {
-    const e = el("ol", undefined, "empty");
-    ["Paste one or more links above, or drop files on this page.",
-     "unsaid downloads each video and reads the speech and the text on screen.",
-     "Every finished video becomes a card in the library below. What was shown but never said is marked; " +
-     "click a marked line to copy it, and mark a video as read once you have taken over what you need."]
-      .forEach(t => e.append(el("li", t)));
-    groups.append(el("h2", "How it works"), e);
-  }
+  if (!d.jobs.length) groups.append(howItWorks());
   ORDER.forEach(s => groups.append(group(s, by[s])));
   if (focusKey) groups.querySelector(`[data-key="${focusKey}"]`)?.focus();
   footer(d);
@@ -185,7 +180,7 @@ function footer(d) {
 
 function countLinks() {
   const n = new Set($("links").value.match(/https?:\/\/[^\s<>"')\]]+/g) || []).size;
-  $("found-count").textContent = n ? n + (n === 1 ? " link" : " links") + " found · Ctrl + Enter adds them" : "or press Ctrl + Enter";
+  $("found-count").textContent = n ? n + (n === 1 ? " link" : " links") + " found, Ctrl + Enter adds them." : "Ctrl + Enter adds them.";
 }
 $("links").addEventListener("input", countLinks);
 
@@ -202,38 +197,43 @@ $("add").addEventListener("click", async () => {
 $("links").addEventListener("keydown", e => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("add").click(); }
 });
-$("choose").addEventListener("keydown", e => {
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("files").click(); }
-});
 
 let picked = [];
 function pick(list) {
   picked = Array.from(list);
   const images = picked.filter(f => f.type.startsWith("image/")).length;
-  $("picked").textContent = picked.map(f => f.name).slice(0, 3).join(", ") + (picked.length > 3 ? " …" : "");
-  $("upload").hidden = !picked.length;
-  $("upload").textContent = picked.length === 1 ? "Upload 1 file" : "Upload " + picked.length + " files";
-  $("slides-label").hidden = images < 2;
+  const names = picked.map(f => f.name);
+  $("picked").textContent = (picked.length === 1 ? "1 file: " : picked.length + " files: ") +
+    names.slice(0, 3).join(", ") + (names.length > 3 ? " …" : "");
+  $("picked-box").hidden = !picked.length;
+  label($("upload"), picked.length === 1 ? "Upload 1 file" : "Upload " + picked.length + " files");
+  $("slides-box").hidden = images < 2;
 }
-$("files").addEventListener("change", e => pick(e.target.files));
+// joinery's FileUpload hands over the files picked or dropped on its zone; a drop anywhere else counts too
+$("drop").addEventListener("joinery:add", e => pick(e.detail));
+const zone = () => $("drop").querySelector(".jn-upload__zone");
 ["dragenter", "dragover"].forEach(t => document.addEventListener(t, e => {
-  e.preventDefault(); $("drop").classList.add("over");
+  if (!e.dataTransfer?.types?.includes("Files")) return;
+  e.preventDefault(); zone().dataset.dragging = "";
 }));
-["dragleave", "drop"].forEach(t => document.addEventListener(t, e => {
-  e.preventDefault(); if (t === "drop" || !e.relatedTarget) $("drop").classList.remove("over");
-}));
-document.addEventListener("drop", e => { if (e.dataTransfer.files.length) pick(e.dataTransfer.files); });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) delete zone().dataset.dragging; });
+document.addEventListener("drop", e => {
+  e.preventDefault(); delete zone().dataset.dragging;
+  if (!zone().contains(e.target) && e.dataTransfer.files.length) pick(e.dataTransfer.files);
+});
+$("unpick").addEventListener("click", () => { pick([]); zone().querySelector("input").focus(); });
 
 $("upload").addEventListener("click", async () => {
   if (!picked.length) return;
   const fd = new FormData();
   picked.forEach(f => fd.append("files", f));
-  $("upload").disabled = true; say("Uploading …");
+  const up = $("upload");
+  up.joinery?.set("loading", true); say("Uploading …");
   try {
     const d = await call("/api/files?as_slides=" + $("slides").checked, {method: "POST", body: fd});
-    say(d.new + " added to the queue"); $("files").value = ""; pick([]); refresh();
+    say(d.new + " added to the queue"); pick([]); refresh();
   } catch (e) { say(e.message, "error"); }
-  $("upload").disabled = false;
+  up.joinery?.set("loading", false);
 });
 
 $("retry").addEventListener("click", async () => {
@@ -242,3 +242,4 @@ $("retry").addEventListener("click", async () => {
 });
 
 refresh(); setInterval(refresh, 4000);
+})();

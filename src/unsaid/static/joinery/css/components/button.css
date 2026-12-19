@@ -1,0 +1,50 @@
+/* Button. One primary per screen; the label names the action. */
+.jn-button {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--jn-space-2);
+  min-height: var(--jn-size-target); min-width: var(--jn-size-target);
+  padding: var(--jn-space-2) var(--jn-space-3);
+  font: inherit; font-weight: var(--jn-weight-bold);
+  border: 2px solid var(--jn-color-ink); border-radius: var(--jn-radius-m);
+  background: var(--jn-color-ink); color: var(--jn-color-paper);
+  cursor: pointer; text-decoration: none; overflow: hidden;
+  transition: filter var(--jn-motion-fast) var(--jn-motion-ease), scale var(--jn-motion-fast) var(--jn-motion-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.jn-button:hover { filter: brightness(1.15); }
+.jn-button--secondary { background: var(--jn-color-paper); color: var(--jn-color-ink); }
+.jn-button--secondary:hover { filter: none; background: var(--jn-color-soft); }
+.jn-button--quiet {
+  border-color: transparent; background: transparent; color: inherit;
+  font-weight: var(--jn-weight-regular); text-decoration: underline; text-underline-offset: 3px;
+}
+.jn-button--quiet:hover { filter: none; text-decoration-thickness: 2px; }
+.jn-button--danger { border-color: var(--jn-color-error); background: var(--jn-color-paper); color: var(--jn-color-error); }
+.jn-button--danger:hover { filter: none; background: var(--jn-color-soft); }
+
+/* Small: for dense rows and cards. Still 24 px high (WCAG 2.5.8); keep a 24 px circle around it free of
+   other targets, so space small buttons apart. Never the main action of a screen. */
+.jn-button--small {
+  min-height: var(--jn-size-target-min); min-width: var(--jn-size-target-min);
+  padding: 2px var(--jn-space-2); gap: var(--jn-space-1); font-size: var(--jn-text-s);
+}
+
+/* Disabled stays focusable (aria-disabled), so its reason can be read and announced. */
+.jn-button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; filter: none; }
+
+/* Loading keeps the width: the label stays in place, invisible, and a line runs along the bottom. */
+.jn-button[aria-busy="true"] { cursor: progress; }
+.jn-button[aria-busy="true"] .jn-button__label { opacity: 0; } /* opacity, not visibility: the label stays the accessible name */
+.jn-button[aria-busy="true"]::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: var(--jn-size-line); width: 40%;
+  background: currentColor; animation: jn-button-run var(--jn-motion-slow) linear infinite alternate;
+}
+/* Press feedback: a pressed button gets slightly smaller. Not for quiet (text-like) buttons, disabled or busy ones. */
+@media (prefers-reduced-motion: no-preference) {
+  .jn-button:active:not(.jn-button--quiet, [aria-disabled="true"], [aria-busy="true"]) { scale: var(--jn-motion-press); }
+}
+@keyframes jn-button-run { from { translate: 0; } to { translate: 150%; } }
+@media (prefers-reduced-motion: reduce) {
+  .jn-button { transition: none; }
+  .jn-button[aria-busy="true"]::after { animation: none; width: 100%; opacity: .5; }
+}

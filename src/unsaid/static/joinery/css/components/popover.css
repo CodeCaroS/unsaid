@@ -1,0 +1,28 @@
+/* Popover: a non-modal layer on the native Popover API (popover="auto" and a popovertarget button).
+   The page stays usable; a click beside it or Escape closes it and the browser gives focus back to the
+   button. It lifts off the page by its raised surface and edge, not a shadow. With CSS anchor positioning it opens below its button and flips when there is no room;
+   without it, the browser centers it. */
+.jn-popover { display: contents; }
+.jn-popover__panel {
+  box-sizing: border-box; width: max-content; max-width: min(24rem, calc(100vw - 2 * var(--jn-space-3)));
+  padding: var(--jn-space-3); border: 1px solid var(--jn-color-edge); border-radius: var(--jn-radius-m);
+  background: var(--jn-color-raised); background-clip: padding-box; color: var(--jn-color-ink);
+  transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), translate var(--jn-motion-fast) var(--jn-motion-ease),
+    overlay var(--jn-motion-fast) allow-discrete, display var(--jn-motion-fast) allow-discrete;
+}
+/* While open, the button looks pressed: it says where the layer came from. */
+.jn-popover:has(> .jn-popover__panel:popover-open) > .jn-popover__trigger { background: var(--jn-color-soft); }
+.jn-popover__panel > :first-child { margin-top: 0; }
+.jn-popover__panel > :last-child { margin-bottom: 0; }
+.jn-popover__panel:not(:popover-open) { opacity: 0; translate: 0 calc(-1 * var(--jn-space-1)); }
+@starting-style { .jn-popover__panel:popover-open { opacity: 0; translate: 0 calc(-1 * var(--jn-space-1)); } }
+@supports (position-area: block-end) {
+  .jn-popover__panel {
+    inset: auto; margin: var(--jn-space-1) 0;
+    position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jn-popover__panel, .jn-popover__panel:not(:popover-open) { translate: none; }
+  @starting-style { .jn-popover__panel:popover-open { translate: none; } }
+}

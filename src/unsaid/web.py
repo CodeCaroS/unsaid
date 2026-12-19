@@ -239,7 +239,8 @@ def render_markdown(md: str, title: str = "") -> str:
                 html.append('<ul class="only">' if section == "only on screen" else "<ul>")
                 in_list = True
             item = _inline(line[2:])
-            html.append(f"<li><mark>{item}</mark></li>" if section == "only on screen" else f"<li>{item}</li>")
+            only = section == "only on screen"
+            html.append(f'<li><mark class="jn-mark">{item}</mark></li>' if only else f"<li>{item}</li>")
             continue
         if in_list:
             html.append("</ul>")
@@ -262,6 +263,10 @@ def render_markdown(md: str, title: str = "") -> str:
     if in_list:
         html.append("</ul>")
     return "\n".join(html)
+
+
+# A fixed shape, so a path can never leave the vendored folder or name another kind of file
+_JOINERY_FILE = re.compile(r"(?:css(?:/components)?/[a-z0-9-]+\.(css)|behaviors/[a-z0-9-]+\.js)")
 
 
 def _asset(name: str) -> str:
@@ -367,9 +372,22 @@ def app() -> FastAPI:
 
     @api.get("/{name}.js")
     def script(name: str):
-        if name not in ("app", "library", "result", "theme"):
+        if name not in ("app", "library", "result", "ui"):
             raise HTTPException(404)
         return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
+
+    @api.get("/joinery/{path:path}")
+    def joinery(path: str):
+        """The vendored joinery core (scripts/vendor-joinery.sh): its CSS and behaviors, nothing else."""
+        m = _JOINERY_FILE.fullmatch(path)
+        if not m:
+            raise HTTPException(404)
+        try:
+            body = _asset(f"joinery/{path}")
+        except FileNotFoundError:
+            raise HTTPException(404) from None
+        media = "text/css" if m.group(1) else "text/javascript"
+        return Response(body, media_type=f"{media}; charset=utf-8")
 
     @api.get("/app.css")
     def app_css():

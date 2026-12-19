@@ -1,0 +1,28 @@
+/* Dialog: native <dialog> opened with showModal(). The page behind is blurred, not darkened. It sits on the
+   raised surface (lighter than paper in dark mode) with a semi-transparent edge; scrolling stops at its end. */
+.jn-dialog {
+  width: min(32rem, calc(100vw - 2 * var(--jn-space-3)));
+  padding: var(--jn-space-4); border: 1px solid var(--jn-color-edge); border-radius: var(--jn-radius-l);
+  background: var(--jn-color-raised); background-clip: padding-box; color: var(--jn-color-ink);
+  overscroll-behavior: contain;
+  box-shadow: 0 var(--jn-space-3) var(--jn-space-6) color-mix(in srgb, var(--jn-color-ink) 18%, transparent);
+  /* Appears from just below full size, never from 0. overlay and display keep it in the top layer while it fades out. */
+  transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), scale var(--jn-motion-fast) var(--jn-motion-ease),
+    overlay var(--jn-motion-fast) allow-discrete, display var(--jn-motion-fast) allow-discrete;
+}
+.jn-dialog:not([open]) { opacity: 0; scale: var(--jn-motion-enter); }
+@starting-style { .jn-dialog[open] { opacity: 0; scale: var(--jn-motion-enter); } }
+.jn-dialog::backdrop { background: color-mix(in srgb, var(--jn-color-paper) 40%, transparent); backdrop-filter: blur(6px);
+  transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), overlay var(--jn-motion-fast) allow-discrete, display var(--jn-motion-fast) allow-discrete;
+}
+.jn-dialog:not([open])::backdrop { opacity: 0; }
+@starting-style { .jn-dialog[open]::backdrop { opacity: 0; } }
+.jn-dialog__title { margin: 0 0 var(--jn-space-2); font-size: var(--jn-text-l); line-height: var(--jn-leading-tight); }
+.jn-dialog__body > :first-child { margin-top: 0; }
+.jn-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--jn-space-2); margin-top: var(--jn-space-5); }
+@media (prefers-reduced-transparency: reduce) { .jn-dialog::backdrop { backdrop-filter: none; background: var(--jn-color-paper); opacity: .85; } }
+/* Reduced motion: fade only, no scale. */
+@media (prefers-reduced-motion: reduce) {
+  .jn-dialog, .jn-dialog:not([open]) { scale: none; }
+  @starting-style { .jn-dialog[open] { scale: none; } }
+}

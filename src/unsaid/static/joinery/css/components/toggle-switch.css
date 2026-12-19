@@ -1,0 +1,29 @@
+/* Toggle switch: a button with role=switch for a setting that applies at once. The label says what is on;
+   the thumb's side and the filled track say the state, not color alone. */
+.jn-switch {
+  --jn-switch-thumb: calc(var(--jn-size-target-min) - 2 * var(--jn-space-1));
+  display: inline-flex; align-items: center; gap: var(--jn-space-3); min-height: var(--jn-size-target);
+  padding: 0; font: inherit; color: inherit; text-align: start;
+  background: none; border: 0; cursor: pointer;
+}
+.jn-switch__track {
+  position: relative; flex: none; box-sizing: content-box;
+  inline-size: calc(var(--jn-space-6) - 4px); block-size: var(--jn-size-target-min);
+  border: 2px solid var(--jn-color-quiet); border-radius: var(--jn-radius-round); background: var(--jn-color-paper);
+  transition: background-color var(--jn-motion-fast) var(--jn-motion-ease), border-color var(--jn-motion-fast) var(--jn-motion-ease);
+}
+.jn-switch__thumb {
+  position: absolute; inset-block-start: var(--jn-space-1); inset-inline-start: var(--jn-space-1);
+  inline-size: var(--jn-switch-thumb); block-size: var(--jn-switch-thumb);
+  border-radius: var(--jn-radius-round); background: var(--jn-color-quiet);
+  transition: translate var(--jn-motion-fast) var(--jn-motion-ease);
+}
+.jn-switch[aria-checked="true"] .jn-switch__track { background: var(--jn-color-accent); border-color: var(--jn-color-accent); }
+.jn-switch[aria-checked="true"] .jn-switch__thumb {
+  background: var(--jn-color-on-accent);
+  translate: calc(var(--jn-space-6) - 4px - var(--jn-switch-thumb) - 2 * var(--jn-space-1)) 0;
+}
+.jn-switch:dir(rtl)[aria-checked="true"] .jn-switch__thumb { translate: calc((var(--jn-space-6) - 4px - var(--jn-switch-thumb) - 2 * var(--jn-space-1)) * -1) 0; }
+.jn-switch__label { min-width: 0; }
+.jn-switch[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .jn-switch__track, .jn-switch__thumb { transition: none; } }

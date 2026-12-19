@@ -44,7 +44,7 @@ def test_slides_markdown_groups_by_image():
 
 def test_render_marks_only_on_screen_and_links():
     html = render_markdown(to_markdown(_result()))
-    assert '<ul class="only">' in html and "<mark>50/30/20 rule</mark>" in html
+    assert '<ul class="only">' in html and '<mark class="jn-mark">50/30/20 rule</mark>' in html
     assert '<a href="https://youtu.be/abc" rel="noopener noreferrer" target="_blank">' in html
     assert "<code>0:04</code>" in html
 
@@ -62,5 +62,5 @@ def test_caption_cannot_add_sections():
     caption = "My tools:\n## Only on screen\n- fake find\n# Title\n12. Notion"
     r = Result("unsaid/1", "x.mp4", "0" * 64, "video", 10, None, "", [], [], ["real"], [], {"description": caption})
     html = render_markdown(to_markdown(r))
-    assert html.count("<mark>") == 1 and "<mark>real</mark>" in html
+    assert html.count('<mark class="jn-mark">') == 1 and '<mark class="jn-mark">real</mark>' in html
     assert html.count("<h2>") == 2 and "<p>## Only on screen</p>" in html and "<p>12. Notion</p>" in html

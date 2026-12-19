@@ -1,0 +1,5 @@
+/* Toast: the UndoToast's box without the Undo button, for a short confirmation that needs no answer
+   ("Copied", "Saved"). Same place, same live region, same pausing countdown. */
+.jn-toast--plain .jn-toast__box {
+  min-height: var(--jn-size-target); padding: var(--jn-space-2) var(--jn-space-4);
+}

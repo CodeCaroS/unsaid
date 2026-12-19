@@ -1,0 +1,4 @@
+/* Layout helpers: show a part only in compact windows (under 600px) or only from medium up. Media queries
+   cannot read custom properties, so the window sizes are written here and in the Layout foundation. */
+@media (width >= 600px) { .jn-compact-only { display: none !important; } }
+@media (width < 600px) { .jn-wide-only { display: none !important; } }

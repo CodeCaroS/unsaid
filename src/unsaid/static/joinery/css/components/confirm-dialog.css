@@ -1,0 +1,3 @@
+/* Confirmation dialog: a Dialog that names the consequence, with two buttons that name the outcomes.
+   Narrower than a plain dialog, so the question and both answers are read together. */
+.jn-dialog.jn-confirm { width: min(28rem, calc(100vw - 2 * var(--jn-space-3))); }

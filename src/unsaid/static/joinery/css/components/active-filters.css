@@ -1,0 +1,12 @@
+/* Active filters: what narrows the list right now, one input chip each with its own remove button, and
+   one "Clear filters". Removing a chip moves focus to the next remove button, never to the page start. */
+.jn-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2); }
+.jn-chip.jn-chip--input { cursor: default; padding-inline-end: 0; }
+.jn-chip.jn-chip--input:hover { background: var(--jn-color-paper); }
+.jn-chip__remove {
+  display: inline-grid; place-items: center; min-width: var(--jn-size-target-min); min-height: calc(var(--jn-size-target-min) - 2px);
+  padding: 0; font: inherit; line-height: 1; color: inherit; background: transparent;
+  border: 0; border-radius: var(--jn-radius-s); cursor: pointer;
+}
+.jn-chip__remove:hover { background: var(--jn-color-soft); }
+.jn-active-filters__clear { margin-inline-start: var(--jn-space-1); }

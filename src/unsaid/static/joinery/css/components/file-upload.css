@@ -1,0 +1,26 @@
+/* File upload: a drop zone that is also the file button, and one row per file with its own state.
+   The zone is a <label> around a visually hidden file input, so Tab, Space and Enter open the picker. */
+.jn-upload { display: grid; gap: var(--jn-space-3); }
+.jn-upload__zone {
+  display: grid; justify-items: center; gap: var(--jn-space-1); padding: var(--jn-space-5) var(--jn-space-4);
+  border: 2px dashed var(--jn-color-quiet); border-radius: var(--jn-radius-l);
+  text-align: center; cursor: pointer;
+  transition: border-color var(--jn-motion-fast) var(--jn-motion-ease), background-color var(--jn-motion-fast) var(--jn-motion-ease);
+}
+.jn-upload__zone:hover { border-color: var(--jn-color-ink); }
+.jn-upload__zone:has(:focus-visible) { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: var(--jn-focus-offset); }
+.jn-upload__zone[data-dragging] { border-style: solid; border-color: var(--jn-color-accent); background: var(--jn-color-soft); }
+.jn-upload__input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.jn-upload__label { font-weight: var(--jn-weight-bold); text-decoration: underline; text-underline-offset: 3px; }
+.jn-upload__hint { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-upload__list { list-style: none; margin: 0; padding: 0; }
+.jn-upload__file {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--jn-space-1) var(--jn-space-3);
+  padding: var(--jn-space-2) 0; border-bottom: 1px solid var(--jn-color-line);
+}
+.jn-upload__name { font-weight: var(--jn-weight-bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jn-upload__meta { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-upload__file > [role="progressbar"] { grid-column: 1 / -1; }
+.jn-upload__error { grid-column: 1 / -1; margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-error); }
+.jn-upload__actions { grid-column: 1 / -1; display: flex; gap: var(--jn-space-2); }
+@media (prefers-reduced-motion: reduce) { .jn-upload__zone { transition: none; } }

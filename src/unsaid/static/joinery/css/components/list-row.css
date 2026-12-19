@@ -1,0 +1,18 @@
+/* List row: one item of a queue-like list. State first (a StatusTag, so the word says it), then the title,
+   the source line, a progress line while it runs, an error and a hint; actions at the end. Rows are
+   separated by a line, not boxed. */
+.jn-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--jn-space-1) var(--jn-space-3);
+  padding-block: var(--jn-space-3); border-bottom: 1px solid var(--jn-color-line); list-style: none;
+}
+.jn-row__state { margin-top: 2px; white-space: nowrap; }
+.jn-row__body { min-width: 0; display: grid; gap: var(--jn-space-1); }
+.jn-row__body > p { margin: 0; }
+.jn-row__title { font-weight: var(--jn-weight-bold); overflow-wrap: anywhere; }
+.jn-row__link { color: inherit; }
+.jn-row__source, .jn-row__hint { color: var(--jn-color-quiet); font-size: var(--jn-text-s); overflow-wrap: anywhere; }
+.jn-row__error { color: var(--jn-color-error); font-size: var(--jn-text-s); }
+.jn-row__progress { margin-block: var(--jn-space-1); }
+.jn-row__actions { display: flex; flex-wrap: wrap; gap: var(--jn-space-2); justify-content: end; }
+/* Narrow: actions move under the text instead of squeezing it. */
+@media (max-width: 30rem) { .jn-row { grid-template-columns: auto minmax(0, 1fr); } .jn-row__actions { grid-column: 2 / -1; justify-content: start; } }
