@@ -10,5 +10,5 @@ First public release.
 - Web protection: host check against DNS rebinding, cross-site request check, strict Content Security Policy, optional password.
 - HEIC photos (iPhone) are supported through pillow-heif.
 - `docker stop` puts the running job back into the queue instead of leaving it marked as running.
-- Linting and formatting with ruff, issue and pull-request templates, 59 tests.
+- Linting and formatting with ruff, issue and pull-request templates, 61 tests.
 - Everything in English: commands (`--out`, `--model`, `--language`, `--force`), the queue states and the Markdown output.
