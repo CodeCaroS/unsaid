@@ -11,6 +11,8 @@ function el(tag, text, cls) {
   return e;
 }
 
+const ROW = 30;  // blocks are 24 px high: big enough to hit (WCAG 2.5.8)
+
 function stack(items) {
   // Overlapping blocks go into extra rows instead of hiding each other
   const ends = [];
@@ -28,13 +30,13 @@ function lane(name, items, dur, caption) {
   const track = el("div", undefined, "track");
   const placed = stack(items);
   const rows = Math.max(1, ...placed.map(p => p.row + 1));
-  track.style.height = (rows * 20 + 6) + "px";
+  track.style.height = (rows * ROW + 6) + "px";
   for (const it of placed) {
     const b = el("button", undefined, "block " + it.cls);
     b.style.left = (100 * it.start / dur) + "%";
     const end = Math.min(it.end ?? it.start, dur);  // OCR can see a frame just past the reported duration
     b.style.width = Math.max(0.6, 100 * (end - it.start) / dur) + "%";
-    b.style.top = (it.row * 20 + 3) + "px";
+    b.style.top = (it.row * ROW + 3) + "px";
     const label = time(it.start) + "–" + time(it.end) + " · " + it.text;
     b.setAttribute("aria-label", label);
     const show = () => { caption.textContent = label; caption.className = "caption " + it.cls; };
@@ -45,9 +47,28 @@ function lane(name, items, dur, caption) {
   return wrap;
 }
 
+// The title and source come first; the timeline sits between them and the sections below
+function place() {
+  const article = document.querySelector("article.result");
+  const first = article.querySelector("h2");
+  if (first) article.insertBefore(lanes, first); else article.append(lanes);
+}
+
+// "Only on screen" lists the texts; the time each first appeared is in the JSON
+function times(r) {
+  const first = new Map();
+  for (const s of r.screen_texts) if (s.start != null && !first.has(s.text)) first.set(s.text, s.start);
+  document.querySelectorAll("ul.only li").forEach(li => {
+    const t = first.get(li.textContent);
+    if (t != null) li.prepend(el("span", time(t), "t"));
+  });
+}
+
 async function draw() {
   const r = await fetch("/results/" + lanes.dataset.id + ".json").then(x => x.json());
+  if (r.kind === "video") times(r);
   if (r.kind !== "video" || !r.duration) return;
+  place();
   const dur = r.duration;
   const only = new Set(r.only_on_screen);
   const said = r.segments.map(s => ({start: s.start, end: s.end, text: s.text, cls: "said"}));
@@ -67,7 +88,9 @@ async function draw() {
   for (let t = 0; t <= dur; t += step) {
     const tick = el("span", time(t)); tick.style.left = (100 * t / dur) + "%"; axis.append(tick);
   }
-  lanes.append(lane("Said", said, dur, caption), lane("Shown", shown, dur, caption), axis, caption);
+  const note = el("p", "The same content is listed below as text: what was only shown, with times, and the transcript.",
+    "quiet small");
+  lanes.append(lane("Said", said, dur, caption), lane("Shown", shown, dur, caption), axis, caption, note);
   lanes.hidden = false;
 }
 

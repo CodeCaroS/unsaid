@@ -26,7 +26,7 @@ function draw() {
   if (!shown.length) list.append(el("p", jobs.length ? "Nothing matches." : "No finished results yet.", "quiet"));
   for (const j of shown) {
     const sec = el("section", undefined, "found");
-    const h = el("h3"); const a = el("a", j.title); a.href = "/results/" + j.id; h.append(a);
+    const h = el("h2"); const a = el("a", j.title); a.href = "/results/" + j.id; h.append(a);
     if (j.url && /^https?:\/\//i.test(j.url)) {
       const s = el("a", new URL(j.url).hostname.replace(/^www\./, ""), "src");
       s.href = j.url; s.target = "_blank"; s.rel = "noopener noreferrer"; h.append(s);
@@ -37,8 +37,8 @@ function draw() {
       const li = el("li"), b = el("button", f.text, "find " + f.kind);
       b.type = "button"; b.title = "Click to copy";
       b.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(f.text); $("msg").textContent = "Copied: " + f.text; }
-        catch { $("msg").textContent = "The browser did not allow copying"; }
+        try { await navigator.clipboard.writeText(f.text); unsaidToast("Copied: " + f.text); }
+        catch { unsaidToast("The browser did not allow copying", "error"); }
       });
       li.append(el("span", time(f.t), "t"), b); ul.append(li);
     });
@@ -51,8 +51,8 @@ document.querySelectorAll("input[name=kind]").forEach(r => r.addEventListener("c
 $("copy").addEventListener("click", async () => {
   const text = visible().map(j => j.title + (j.url ? "\n" + j.url : "") + "\n" + j.finds.map(f => "- " + f.text).join("\n"))
     .join("\n\n");
-  try { await navigator.clipboard.writeText(text); $("msg").textContent = "Copied"; }
-  catch { $("msg").textContent = "The browser did not allow copying"; }
+  try { await navigator.clipboard.writeText(text); unsaidToast("Copied " + visible().length + " videos as text"); }
+  catch { unsaidToast("The browser did not allow copying", "error"); }
 });
 
 fetch("/api/found").then(r => r.json()).then(d => { jobs = d.jobs; draw(); })

@@ -3,7 +3,7 @@ const NAMES = {running: "Running", failed: "Failed", pending: "Waiting", done: "
 const STATE = {running: "reading", failed: "failed", pending: "waiting", done: "done", duplicate: "duplicate"};
 const ORDER = ["running", "failed", "done", "pending", "read", "duplicate"];  // what needs reading before what waits
 const SHOWN = 8;               // findings per row before "all n →"
-const FOLD = {pending: 5, done: 10, read: 0, duplicate: 0};  // rows shown before "show all"
+const FOLD = {pending: 5, done: 5, read: 0, duplicate: 0};  // rows shown before "show all"
 const open = new Set();        // groups the user unfolded; kept across refreshes
 const $ = id => document.getElementById(id);
 
@@ -30,8 +30,8 @@ function say(t, kind = "ok") {
 }
 
 async function copy(text, what) {
-  try { await navigator.clipboard.writeText(text); say("Copied" + (what ? " " + what : ": " + text)); }
-  catch { say("The browser did not allow copying", "error"); }
+  try { await navigator.clipboard.writeText(text); unsaidToast("Copied" + (what ? " " + what : ": " + text)); }
+  catch { unsaidToast("The browser did not allow copying", "error"); }
 }
 
 const safeLink = url => /^https?:\/\//i.test(url) ? url : null;
@@ -76,7 +76,8 @@ function finds(j) {
     b.addEventListener("click", () => copy(f.text)); p.append(b);
   });
   if (j.finds.length > SHOWN) {
-    const more = el("a", "all " + j.finds.length + " →", "small"); more.href = "/results/" + j.id; p.append(more);
+    const more = el("a", "all " + j.finds.length + " on the result page →", "small"); more.href = "/results/" + j.id;
+    p.append(more);
   }
   return p;
 }
@@ -141,8 +142,9 @@ function row(j, group) {
 function progress(d) {
   const c = d.counts, work = c.done + c.pending + c.running + c.failed;
   const parts = ["running", "failed", "pending"].filter(s => c[s]).map(s => c[s] + " " + NAMES[s].toLowerCase());
-  $("counts").textContent = work ? c.done + " of " + work + " done" + (parts.length ? " · " + parts.join(" · ") : "")
+  const text = work ? c.done + " of " + work + " done" + (parts.length ? " · " + parts.join(" · ") : "")
     : "Nothing in the queue yet.";
+  if ($("counts").textContent !== text) $("counts").textContent = text;  // announced only when it changes
   $("eta").textContent = d.eta ? "· " + duration(d.eta) + " left" : "";
   const bar = $("bar");
   bar.hidden = !(c.pending || c.running);
@@ -157,6 +159,10 @@ function group(state, items) {
   const limit = open.has(state) ? Infinity : FOLD[state] ?? Infinity;
   const head = el("h2", NAMES[state] + " · " + items.length);
   frag.append(head);
+  if (state === "done" || state === "read") {
+    // The queue keeps the newest few; the library is where finished videos are browsed and filtered
+    const lib = el("a", "browse in the Library →", "small"); lib.href = "/library"; head.append(" · ", lib);
+  }
   if (limit === 0) {
     head.append(" ", action("show", () => { open.add(state); refresh(); }, "link small"));
     return frag;

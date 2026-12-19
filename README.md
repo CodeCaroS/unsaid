@@ -36,7 +36,7 @@ It works on videos, single images and photo carousels (a folder of images with o
   <img src="docs/screenshots/ui-result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
 </p>
 
-In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. The page comes in two themes, *plain* and *blue*, each in light and dark; the switch is at the top right.
+In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. Two switches at the top right of every page set the look: *Light*, *Dark* or *Auto* (follows the system), and the colours *Plain* or *Blue*. The browser remembers both.
 
 The *Library* shows every finished video as a card in a grid: a preview picture, the channel, the caption and, first of all, what was only shown. Filter by channel, by one or more hashtags, by text, and hide what you have already marked as read. The filter is kept in the address, so a filtered view can be bookmarked.
 
@@ -209,6 +209,14 @@ Next to `NAME.json` and `NAME.md` the worker writes `NAME.jpg`, a small preview 
 ```bash
 uv sync --extra web
 uv run pytest
+```
+
+The web UI aims at WCAG 2.2 AA: a skip link, landmarks and one `h1` per page, names for every control, targets of at least 24 px, no sideways scrolling at 320 px, reduced motion and Windows high contrast respected. CI checks every page in all four looks with [axe-core](https://github.com/dequelabs/axe-core), plus keyboard, reflow and target size (`tests/a11y`):
+
+```bash
+uv run python tests/a11y/seed.py /tmp/a11y
+UNSAID_HOME=/tmp/a11y UNSAID_OUTPUT=/tmp/a11y/results uv run unsaid-web --port 8099 &
+cd tests/a11y && npm ci && npx playwright install chromium && node check.mjs http://127.0.0.1:8099
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for details.

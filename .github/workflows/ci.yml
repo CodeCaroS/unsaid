@@ -44,3 +44,24 @@ jobs:
           for i in $(seq 1 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
           curl -fs http://localhost:8080/ | grep -q "Add links"
           docker logs unsaid
+
+  a11y:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: uv sync --locked --extra web
+      - name: start the web UI with demo data
+        run: |
+          uv run python tests/a11y/seed.py /tmp/a11y
+          UNSAID_HOME=/tmp/a11y UNSAID_OUTPUT=/tmp/a11y/results nohup uv run unsaid-web --port 8099 > /tmp/web.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8099/health && break; sleep 1; done
+      - name: axe-core and keyboard, reflow, target size checks
+        working-directory: tests/a11y
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node check.mjs http://127.0.0.1:8099

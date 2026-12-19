@@ -90,9 +90,10 @@ function drawTags(read) {
 function tagChip(t, n, on) {
   const b = el("button", "#" + t, "chip"); b.type = "button";
   b.setAttribute("aria-pressed", String(on));
-  b.append(el("span", on ? "×" : String(n), "n"));
-  b.title = on ? "Remove this tag from the filter" : "Show only cards with #" + t;
-  b.setAttribute("aria-label", on ? "Remove filter #" + t : "#" + t + ", " + plural(n, "card", "cards"));
+  // The name starts with what is visible (WCAG 2.5.3); the rest is for screen readers only
+  const count = el("span", on ? "×" : String(n), "n");
+  if (on) count.setAttribute("aria-hidden", "true");
+  b.append(" ", count, el("span", on ? " remove this filter" : n === 1 ? " card" : " cards", "sr-only"));
   b.addEventListener("click", () => { toggleTag(t); });
   return b;
 }
@@ -145,7 +146,7 @@ function card(it, read) {
   by.append(ch);
   if (isRead) by.append(el("span", "read", "badge"));
   body.append(by);
-  const h = el("h3"); const a = el("a", it.title || "Untitled"); a.href = "/results/" + it.id; h.append(a);
+  const h = el("h2"); const a = el("a", it.title || "Untitled"); a.href = "/results/" + it.id; h.append(a);
   body.append(h);
 
   if (it.finds.length) {
