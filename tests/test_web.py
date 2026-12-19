@@ -154,7 +154,7 @@ def test_finds_in_status_and_found(client, tmp_path):
 
 
 def test_scripts_are_served_and_nothing_else(client):
-    for name in ("app", "found", "result"):
+    for name in ("app", "found", "result", "theme"):
         r = client.get(f"/{name}.js")
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert client.get("/web.js").status_code == 404

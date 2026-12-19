@@ -281,7 +281,7 @@ def app() -> FastAPI:
 
     @api.get("/{name}.js")
     def script(name: str):
-        if name not in ("app", "found", "result"):
+        if name not in ("app", "found", "result", "theme"):
             raise HTTPException(404)
         return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
 

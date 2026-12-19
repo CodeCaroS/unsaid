@@ -7,6 +7,7 @@
   - The result page draws speech and screen text as two lanes on one time axis.
   - *Everything only shown* (`/found`) collects them across all videos, filterable, with a copy button.
   - Drop files anywhere on the page. Plain black and white otherwise, in light and dark mode.
+  - A second theme, *blue* (navy, powder blue and red), switched in the header and remembered in the browser.
 
 - Captions that wrap over several lines become one line in `only_on_screen`, so a tool name split over two lines is no longer two fragments. Stacked list items stay separate.
 - A caption or transcript can no longer add sections or highlighted items to the result page: block markers at line starts are escaped in the Markdown.
