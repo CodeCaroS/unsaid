@@ -1,6 +1,7 @@
 "use strict";
-// Every finished result as a card. Filters: text, channel, tags (all chosen tags must match), read state.
+// The library part of the start page: every finished result as a card. Filters: text, channel, tags (all chosen tags must match), read state.
 // The filter lives in the address (?channel=…&tag=…), so a filtered view can be bookmarked.
+(() => {  // own scope: app.js on the same page has helpers with the same names
 const $ = id => document.getElementById(id);
 const READ_KEY = "unsaid-read";
 const TAGS_SHOWN = 16;
@@ -146,13 +147,18 @@ function card(it, read) {
   by.append(ch);
   if (isRead) by.append(el("span", "read", "badge"));
   body.append(by);
-  const h = el("h2"); const a = el("a", it.title || "Untitled"); a.href = "/results/" + it.id; h.append(a);
+  const h = el("h3"); const a = el("a", it.title || "Untitled"); a.href = "/results/" + it.id; h.append(a);
   body.append(h);
 
   if (it.finds.length) {
     const ul = el("ul", undefined, "card-finds");
     ul.setAttribute("aria-label", "Shown, never said");
-    const fill = n => ul.replaceChildren(...it.finds.slice(0, n).map(f => el("li", f.text, "find " + f.kind)));
+    const fill = n => ul.replaceChildren(...it.finds.slice(0, n).map(f => {
+      const li = el("li"), b = el("button", f.text, "find " + f.kind);
+      b.type = "button"; b.title = "Click to copy";
+      b.addEventListener("click", () => copy(f.text, ": " + f.text));
+      li.append(b); return li;
+    }));
     fill(4);
     body.append(ul);
     if (it.finds.length > 4) {
@@ -182,12 +188,43 @@ function card(it, read) {
   if (it.url && /^https?:\/\//i.test(it.url)) {
     const s = el("a", "Open original", "src"); s.href = it.url; s.target = "_blank"; s.rel = "noopener noreferrer"; foot.append(s);
   }
+  if (it.finds.length > 1) {
+    const all = el("button", "Copy all", "link"); all.type = "button";
+    all.addEventListener("click", () => copy(asText(it), " all " + it.finds.length + " lines"));
+    foot.append(all);
+  }
   const mark = el("button", isRead ? "Mark as unread" : "Mark as read", "link"); mark.type = "button";
   mark.addEventListener("click", () => { setRead(it.id, !isRead); draw(); });
-  foot.append(mark);
+  foot.append(mark, removeButton(it));
   body.append(foot);
   c.append(body);
   return c;
+}
+
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); unsaidToast("Copied" + what); }
+  catch { unsaidToast("The browser did not allow copying", "error"); }
+}
+const asText = it => it.title + (it.url ? "\n" + it.url : "") + "\n" + it.finds.map(f => "- " + f.text).join("\n");
+
+// Removing also deletes the stored result's job, so it asks once, inline, without a dialog
+function removeButton(it) {
+  const box = el("span", undefined, "actions-remove");
+  const ask = el("button", "Remove", "link"); ask.type = "button";
+  ask.setAttribute("aria-label", "Remove " + (it.title || "this video"));
+  ask.addEventListener("click", () => {
+    const yes = el("button", "Yes, remove", "link danger"); yes.type = "button";
+    const no = el("button", "Keep", "link"); no.type = "button";
+    yes.addEventListener("click", async () => {
+      const r = await fetch("/api/jobs/" + it.id, {method: "DELETE", headers: {"X-Unsaid": "1"}});
+      if (!r.ok) { unsaidToast("Could not remove it", "error"); return; }
+      setRead(it.id, false); items = items.filter(x => x.id !== it.id); draw(); unsaidToast("Removed");
+    });
+    no.addEventListener("click", () => box.replaceChildren(ask));
+    box.replaceChildren(el("span", "Remove?", "small"), yes, no); yes.focus();
+  });
+  box.append(ask);
+  return box;
 }
 
 function draw() {
@@ -197,7 +234,7 @@ function draw() {
   $("total").textContent = items.length ? plural(items.length, "video", "videos") : "";
   drawActive(shown.length);
   const grid = $("grid"); grid.replaceChildren(...shown.map(it => card(it, read)));
-  $("msg").textContent = !items.length ? "Nothing finished yet. Add links on the queue page; finished videos show up here."
+  $("lib-msg").textContent = !items.length ? "Nothing finished yet. Finished videos show up here as cards."
     : !shown.length ? "No card matches these filters." : "";
 }
 
@@ -208,7 +245,13 @@ $("hide-read").addEventListener("change", e => { state.hideRead = e.target.check
 $("only-finds").addEventListener("change", e => { state.onlyFinds = e.target.checked; saveState(); draw(); });
 window.addEventListener("storage", e => { if (e.key === READ_KEY) draw(); });
 
+function load() {
+  return fetch("/api/library").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => { items = d.items; draw(); })
+    .catch(e => { $("lib-msg").textContent = "No connection: " + e.message; });
+}
+document.addEventListener("unsaid:finished", load);  // sent by app.js when a video finished or was removed
+
 loadState();
-fetch("/api/library").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(d => { items = d.items; draw(); })
-  .catch(e => { $("msg").textContent = "No connection: " + e.message; });
+load();
+})();

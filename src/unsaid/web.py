@@ -29,7 +29,7 @@ from importlib import resources
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
@@ -253,7 +253,7 @@ def render_markdown(md: str, title: str = "") -> str:
             html.append(f'<p class="err">{_inline(line[2:])}</p>')
         elif line.strip() and section == "description":
             text = _HASHTAG_HTML.sub(
-                lambda m: f'<a class="hashtag" href="/library?tag={m.group(1).lower()}">#{m.group(1)}</a>',
+                lambda m: f'<a class="hashtag" href="/?tag={m.group(1).lower()}">#{m.group(1)}</a>',
                 _inline(_unescape(line)),
             )
             html.append(f"<p>{text}</p>")
@@ -358,17 +358,16 @@ def app() -> FastAPI:
     def start():
         return _asset("index.html")
 
-    @api.get("/found", response_class=HTMLResponse)
-    def found_page():
-        return _asset("found.html")
-
-    @api.get("/library", response_class=HTMLResponse)
-    def library_page():
-        return _asset("library.html")
+    @api.get("/library")
+    @api.get("/found")
+    def old_pages(request: Request):
+        """Queue and library are one page now; old bookmarks (with their filters) land there."""
+        query = request.url.query
+        return RedirectResponse("/" + (f"?{query}" if query else ""), status_code=301)
 
     @api.get("/{name}.js")
     def script(name: str):
-        if name not in ("app", "found", "library", "result", "theme"):
+        if name not in ("app", "library", "result", "theme"):
             raise HTTPException(404)
         return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
 
@@ -398,18 +397,6 @@ def app() -> FastAPI:
             for j in jobs
         ]
         return {"counts": counts, "jobs": items, "eta": _estimate(jobs, counts), "version": __version__}
-
-    @api.get("/api/found")
-    def found(q: Queue = Depends(queue)):
-        """Everything that was only shown, across all finished jobs, newest first."""
-        items = []
-        for j in reversed(q.jobs("done")):
-            info = _info(j)
-            if info["finds"]:
-                url = j.input if j.input.startswith(("http://", "https://")) else None
-                name = info["title"] or _display(j.input)
-                items.append({"id": j.id, "title": name, "url": url, "finds": info["finds"]})
-        return {"jobs": items}
 
     @api.get("/api/library")
     def library(q: Queue = Depends(queue)):

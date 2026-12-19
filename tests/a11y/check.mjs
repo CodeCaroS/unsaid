@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 const axeSource = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const base = process.argv[2] || "http://127.0.0.1:8099";
-const PAGES = ["/", "/library", "/results/1", "/results/3", "/found"];
+const PAGES = ["/", "/results/1", "/results/3"];
 const LOOKS = [["light", "plain"], ["dark", "plain"], ["light", "blue"], ["dark", "blue"]];
 let failed = 0;
 const fail = (where, msg) => { failed++; console.log(`✗ ${where}: ${msg}`); };

@@ -45,7 +45,7 @@ mark { background:var(--marker); color:var(--marker-text); padding:0 .2em; box-d
 
 header { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
 header img { width:40px; height:40px }
-header nav { margin-left:auto; display:flex; gap:18px; align-items:center; flex-wrap:wrap }
+header nav, header .look { margin-left:auto; display:flex; gap:18px; align-items:center; flex-wrap:wrap }
 h1, .h1like { font:800 30px/1 system-ui, sans-serif; margin:0; letter-spacing:-.03em }
 h1 mark, .h1like mark { padding:0 .06em }
 h2 { font-size:14px; font-weight:700; margin:32px 0 6px; color:var(--quiet); letter-spacing:.02em }
@@ -114,15 +114,6 @@ li.duplicate .head, li.pending .head { color:var(--quiet); font-weight:400 }
 .empty { margin:8px 0 0; padding-left:22px; color:var(--quiet) } .empty li { margin:6px 0 }
 footer { margin-top:32px; font-size:14px }
 
-.filters input[type=search] { font:inherit; padding:8px 12px; min-height:40px; border:1px solid var(--line); border-radius:6px;
-                              background:var(--paper); color:inherit; min-width:260px; flex:1 }
-.filters label { display:inline-flex; gap:6px; align-items:center }
-#total { margin:14px 0 4px }
-.found { border-top:1px solid var(--line); padding:14px 0 }
-.found h2 { font-size:17px; margin:0 0 8px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap }
-.found ul { list-style:none; margin:0; padding:0 }
-.found li { display:flex; gap:12px; margin:6px 0; align-items:center }
-.found .t { color:var(--quiet); font-variant-numeric:tabular-nums; min-width:3em; font-size:14px }
 
 .result .file { margin:-8px 0 6px; font-size:14px; overflow-wrap:anywhere }
 .result .source { display:flex; gap:10px; flex-wrap:wrap; align-items:baseline }
@@ -185,7 +176,7 @@ nav a[aria-current=page] { font-weight:700; text-decoration:none; box-shadow:ins
 
 .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:18px; margin-top:18px }
 .card { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--paper) }
-.card.is-read .thumb { opacity:.45 } .card.is-read h2 { font-weight:500 }
+.card.is-read .thumb { opacity:.45 } .card.is-read h3 { font-weight:500 }
 .thumb { position:relative; display:block; aspect-ratio:16/9; overflow:hidden; background:var(--soft); border-bottom:1px solid var(--line) }
 .thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 30%; display:block }
 .no-thumb { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:2px;
@@ -201,9 +192,9 @@ nav a[aria-current=page] { font-weight:700; text-decoration:none; box-shadow:ins
 .by button.link:hover { text-decoration:underline }
 .badge { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; border:1px solid var(--line);
          border-radius:4px; padding:0 6px }
-.card h2 { margin:0; font-size:18px; line-height:1.3; font-weight:700; letter-spacing:-.01em; overflow-wrap:anywhere;
+.card h3 { margin:0; font-size:18px; line-height:1.3; font-weight:700; letter-spacing:-.01em; overflow-wrap:anywhere;
            display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; line-clamp:4; overflow:hidden }
-.card h2 a { text-decoration:none } .card h2 a:hover { text-decoration:underline }
+.card h3 a { text-decoration:none } .card h3 a:hover { text-decoration:underline }
 .card-finds { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px }
 .card-finds .find { min-height:0; padding:2px 7px; font-size:14px; overflow-wrap:anywhere }
 .card-tags { display:flex; flex-wrap:wrap; gap:0 12px; align-items:center }
@@ -218,7 +209,7 @@ button.more-finds { align-self:flex-start; font-size:14px; min-height:32px; colo
 @media (max-width:600px) { .grid { grid-template-columns:1fr } .lib-filters { position:static } }
 
 /* Field edges at 3:1 or more against the page (WCAG 1.4.11); card and section lines stay quiet */
-textarea, .filters input[type=search], .lib-filters input[type=search], .select select { border-color:var(--edge) }
+textarea, .lib-filters input[type=search], .select select { border-color:var(--edge) }
 
 /* Toast: confirmations at the bottom edge, visible wherever the page is scrolled */
 .toast { position:fixed; left:50%; bottom:20px; transform:translate(-50%, 16px); max-width:min(90vw, 560px); z-index:10;
@@ -235,10 +226,6 @@ p.exports { margin:14px 0 0; font-size:15px; color:var(--quiet); display:flex; g
 .result .only .t { color:var(--quiet); font-size:14px; font-variant-numeric:tabular-nums; min-width:3em }
 .result #lanes { margin:20px 0 8px }
 
-/* Everything only shown: a labelled group for the kind filter, video titles stay at the top while scrolling */
-fieldset.kinds { border:0; margin:0; padding:0; display:inline-flex; gap:12px; align-items:center }
-fieldset.kinds legend { float:left; font-weight:600; margin-right:4px; padding:0 }
-.found h2 { position:sticky; top:0; background:var(--paper); padding:6px 0; z-index:1 }
 .result .legend { padding-left:0; gap:6px 20px } .result .legend li { margin:0 }
 /* Finds that are links share the class name "link" with text buttons; keep them highlighted */
 button.find.link { background:var(--marker); color:var(--marker-text); text-decoration:none; padding:3px 8px; min-height:30px;
@@ -247,8 +234,8 @@ button.find.link { background:var(--marker); color:var(--marker-text); text-deco
 .card-finds .find.link { min-height:0; padding:2px 7px }
 
 /* Targets of at least 24 px (WCAG 2.5.8) for links that are not part of running text */
-.src, h2 a.small, .found h2 a, .by button.link { display:inline-block; padding:3px 0; min-height:24px }
-.card h2 { line-height:1.35 }
+.src, h2 a.small, .by button.link { display:inline-block; padding:3px 0; min-height:24px }
+.card h3 { line-height:1.35 }
 
 /* Less motion when the system asks for it */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important } }
@@ -264,7 +251,21 @@ button.find.link { background:var(--marker); color:var(--marker-text); text-deco
   .skip:focus, .toast { border:2px solid CanvasText }
 }
 
-/* Card and video titles are h2 under the page's h1; they look like titles, not like section labels */
-.card h2, .found h2 { color:var(--ink); letter-spacing:normal }
-.card h2 a { padding:2px 0; -webkit-box-decoration-break:clone; box-decoration-break:clone }
+/* Card titles look like titles, not like the small section labels */
+.card h3 { color:var(--ink) }
+.card h3 a { padding:2px 0; -webkit-box-decoration-break:clone; box-decoration-break:clone }
 .tag { min-width:24px; text-align:center }
+
+/* One page: the queue on top, the library below */
+section[aria-labelledby=library] { margin-top:40px; border-top:2px solid var(--line); padding-top:8px }
+.card-foot { flex-wrap:wrap; gap:0 18px }
+button.link.danger { color:var(--error) }
+.card-finds .find { cursor:copy }
+/* Wide screens: links and files side by side, so the library starts higher up */
+@media (min-width:900px) {
+  body.wide .intake { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:0 28px; align-items:start }
+  body.wide .intake > label, body.wide .intake > textarea, body.wide .intake > .row { grid-column:1 }
+  body.wide .intake .files { grid-column:2; grid-row:1 / span 3; margin-top:0; padding-top:0; padding-left:28px;
+                             border-top:0; border-left:1px solid var(--line); align-self:stretch }
+  body.wide textarea { min-height:76px }
+}

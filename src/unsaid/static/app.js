@@ -1,9 +1,11 @@
 "use strict";
-const NAMES = {running: "Running", failed: "Failed", pending: "Waiting", done: "Done", read: "Read", duplicate: "Duplicates"};
+// The queue part of the start page: adding links and files, and what is not finished yet.
+// Finished videos are cards in the library below (library.js).
+const NAMES = {running: "Running", failed: "Failed", pending: "Waiting", duplicate: "Duplicates"};
 const STATE = {running: "reading", failed: "failed", pending: "waiting", done: "done", duplicate: "duplicate"};
-const ORDER = ["running", "failed", "done", "pending", "read", "duplicate"];  // what needs reading before what waits
-const SHOWN = 8;               // findings per row before "all n →"
-const FOLD = {pending: 5, done: 5, read: 0, duplicate: 0};  // rows shown before "show all"
+const ORDER = ["running", "failed", "pending", "duplicate"];
+const FOLD = {pending: 5, duplicate: 0};  // rows shown before "show all"
+let lastDone = null;
 const open = new Set();        // groups the user unfolded; kept across refreshes
 const $ = id => document.getElementById(id);
 
@@ -27,11 +29,6 @@ function el(tag, text, cls) {
 function say(t, kind = "ok") {
   const m = $("msg"); m.textContent = t; m.className = t ? kind : "";
   clearTimeout(say.timer); if (kind === "ok" && t) say.timer = setTimeout(() => say(""), 6000);
-}
-
-async function copy(text, what) {
-  try { await navigator.clipboard.writeText(text); unsaidToast("Copied" + (what ? " " + what : ": " + text)); }
-  catch { unsaidToast("The browser did not allow copying", "error"); }
 }
 
 const safeLink = url => /^https?:\/\//i.test(url) ? url : null;
@@ -63,25 +60,6 @@ const HINTS = [
 ];
 const hint = err => (HINTS.find(([re]) => re.test(err)) || [null, ""])[1];
 
-const asText = j => (j.title || j.input) + (safeLink(j.input) ? "\n" + j.input : "") + "\n"
-  + j.finds.map(f => "- " + f.text).join("\n");
-
-// ---------------------------------------------------------------- rows
-
-function finds(j) {
-  const p = el("div", undefined, "finds");
-  if (!j.finds.length) { p.append(el("span", "nothing only on screen", "quiet small")); return p; }
-  j.finds.slice(0, SHOWN).forEach(f => {
-    const b = el("button", f.text, "find " + f.kind); b.type = "button"; b.title = "Click to copy";
-    b.addEventListener("click", () => copy(f.text)); p.append(b);
-  });
-  if (j.finds.length > SHOWN) {
-    const more = el("a", "all " + j.finds.length + " on the result page →", "small"); more.href = "/results/" + j.id;
-    p.append(more);
-  }
-  return p;
-}
-
 function action(text, fn, cls = "x") {
   const b = el("button", text, cls); b.type = "button"; b.addEventListener("click", fn); return b;
 }
@@ -109,15 +87,13 @@ function row(j, group) {
   const url = safeLink(j.input);
   const head = el("div", undefined, "head");
   if (j.state !== "done") head.append(el("span", STATE[j.state], "state " + j.state));
-  const name = j.has_result && j.state === "done" ? el("a", j.title || j.input) : el("span", j.title || j.input);
-  if (j.has_result && j.state === "done") name.href = "/results/" + j.id;
+  const name = el("span", j.title || j.input);
   head.append(name);
   if (url && j.title) {
     const src = el("a", host(url), "src"); src.href = url; src.target = "_blank"; src.rel = "noopener noreferrer";
     head.append(src);
   }
   body.append(head);
-  if (j.state === "done" && group === "done") body.append(finds(j));
   if (j.state === "running") body.append(el("div", "downloading and reading, this takes about as long as the video", "quiet small"));
   if (j.state === "duplicate") body.append(el("div", "same video as another link in the queue", "quiet small"));
   if (j.error && j.state !== "done") {
@@ -127,11 +103,6 @@ function row(j, group) {
   li.append(body);
 
   const acts = el("div", undefined, "actions");
-  if (j.state === "done" && group === "done") {
-    if (j.finds.length > 1) acts.append(action("Copy all", () => copy(asText(j), "all lines of #" + j.id)));
-    acts.append(action("Mark as read", () => { setRead(j.id, true); refresh(); }));
-  }
-  if (group === "read") acts.append(action("Mark as unread", () => { setRead(j.id, false); refresh(); }));
   if (j.state !== "running") acts.append(removeButton(j));
   li.append(acts);
   return li;
@@ -159,10 +130,6 @@ function group(state, items) {
   const limit = open.has(state) ? Infinity : FOLD[state] ?? Infinity;
   const head = el("h2", NAMES[state] + " · " + items.length);
   frag.append(head);
-  if (state === "done" || state === "read") {
-    // The queue keeps the newest few; the library is where finished videos are browsed and filtered
-    const lib = el("a", "browse in the Library →", "small"); lib.href = "/library"; head.append(" · ", lib);
-  }
   if (limit === 0) {
     head.append(" ", action("show", () => { open.add(state); refresh(); }, "link small"));
     return frag;
@@ -182,17 +149,20 @@ async function refresh() {
   let d;
   try { d = await call("/api/status"); } catch (e) { say("No connection to unsaid: " + e.message, "error"); return; }
   progress(d);
-  const read = readSet();
-  const by = {running: [], failed: [], pending: [], done: [], read: [], duplicate: []};
-  for (const j of d.jobs) by[j.state === "done" && read.has(j.id) ? "read" : j.state].push(j);
-  by.done.reverse(); by.read.reverse();
+  const by = {running: [], failed: [], pending: [], duplicate: []};
+  for (const j of d.jobs) if (by[j.state]) by[j.state].push(j);
+  // A video that just finished becomes a card in the library
+  if (d.counts.done !== lastDone) {
+    if (lastDone !== null) document.dispatchEvent(new CustomEvent("unsaid:finished"));
+    lastDone = d.counts.done;
+  }
   const groups = $("groups"); groups.replaceChildren();
   if (!d.jobs.length) {
     const e = el("ol", undefined, "empty");
     ["Paste one or more links above, or drop files on this page.",
      "unsaid downloads each video and reads the speech and the text on screen.",
-     "What is shown but never said appears here, marked. Click a marked line to copy it, " +
-     "and mark a video as read once you have taken over what you need."]
+     "Every finished video becomes a card in the library below. What was shown but never said is marked; " +
+     "click a marked line to copy it, and mark a video as read once you have taken over what you need."]
       .forEach(t => e.append(el("li", t)));
     groups.append(el("h2", "How it works"), e);
   }

@@ -148,13 +148,12 @@ def test_finds_in_status_and_found(client, tmp_path):
     j = client.get("/api/status").json()["jobs"][0]
     assert j["title"] == "Three tools"
     assert j["finds"] == [{"text": "notion.so", "kind": "link", "t": 3.0}, {"text": "Canva", "kind": "text", "t": 5.0}]
-    found = client.get("/api/found").json()["jobs"]
-    assert found[0]["id"] == 1 and found[0]["url"].startswith("https://www.tiktok.com/") and len(found[0]["finds"]) == 2
-    assert "only shown" in client.get("/found").text
+    lib = client.get("/api/library").json()["items"]
+    assert lib[0]["id"] == 1 and lib[0]["url"].startswith("https://www.tiktok.com/") and len(lib[0]["finds"]) == 2
 
 
 def test_scripts_are_served_and_nothing_else(client):
-    for name in ("app", "found", "library", "result", "theme"):
+    for name in ("app", "library", "result", "theme"):
         r = client.get(f"/{name}.js")
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert client.get("/web.js").status_code == 404
@@ -187,7 +186,7 @@ def test_library_lists_finished_jobs_with_channel_tags_and_preview(client, tmp_p
     assert item["channel"] == "a"  # from the @name in the link: older results have no saved channel
     assert item["tags"] == ["ai", "productivity"] and item["kind"] == "video" and item["duration"] == 42.0
     assert item["thumb"] is False and client.get("/results/1.jpg").status_code == 404
-    assert "Library" in client.get("/library").text and client.get("/library.js").status_code == 200
+    assert 'id="library"' in client.get("/").text and client.get("/library.js").status_code == 200
 
 
 def test_library_prefers_saved_channel_and_serves_preview(client, tmp_path):
@@ -221,5 +220,12 @@ def test_result_page_title_source_and_hashtag_links():
     html = render_markdown(md, "Three tools")
     assert '<h1>Three tools</h1><p class="file quiet">7649.mp4</p>' in html
     assert ">Open original</a>" in html and 'href="https://www.tiktok.com/@a/video/1#x"' in html
-    assert 'href="/library?tag=css">#CSS</a>' in html and 'href="/library?tag=web"' in html and "a#no" in html
+    assert 'href="/?tag=css">#CSS</a>' in html and 'href="/?tag=web"' in html and "a#no" in html
     assert render_markdown("# f.mp4\n").startswith("<h1>f.mp4</h1>")
+
+
+def test_old_pages_redirect_to_the_start_page_with_their_filter(client):
+    r = client.get("/library?tag=css&channel=a", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "/?tag=css&channel=a"
+    assert client.get("/found", follow_redirects=False).headers["location"] == "/"
+    assert client.get("/api/found").status_code == 404 and client.get("/found.js").status_code == 404
