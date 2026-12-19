@@ -412,14 +412,32 @@ def write_status(q: Queue, file: Path, name: str = "Queue") -> None:
 # ---------------------------------------------------------------- worker
 
 
-def _description(source: Path) -> str | None:
+def _source_info(source: Path) -> dict:
+    """The yt-dlp (or photo post) info next to a download, {} when there is none."""
     infos = sorted(source.glob("*.info.json")) if source.is_dir() else [source.with_suffix(".info.json")]
     for info in infos:
         if info.exists():
             try:
-                return json.loads(info.read_text("utf-8")).get("description") or None
+                d = json.loads(info.read_text("utf-8"))
             except Exception:  # noqa: BLE001
-                return None
+                return {}
+            return d if isinstance(d, dict) else {}
+    return {}
+
+
+def _description(source: Path) -> str | None:
+    return _source_info(source).get("description") or None
+
+
+def _channel(info: dict) -> str | None:
+    """Who posted it, as a handle where there is one (TikTok: uniqueId, YouTube: @handle)."""
+    handle = info.get("uploader_id")
+    if isinstance(handle, str) and handle.startswith("@"):  # YouTube: uploader is the display name
+        return handle[1:].strip() or None
+    for k in ("uploader", "channel", "uploader_id"):  # TikTok: uploader is the handle, uploader_id a number
+        v = info.get(k)
+        if isinstance(v, str) and v.strip() and not v.strip().isdigit():
+            return v.strip().lstrip("@")
     return None
 
 
@@ -466,8 +484,11 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
                 if not source.exists():
                     raise FileNotFoundError(source)
             r = read(source, **kw)
-            if text := _description(source):
+            info = _source_info(source)
+            if text := info.get("description"):
                 r.meta["description"] = text  # the caption is often the most complete source for tool lists
+            if channel := _channel(info):
+                r.meta["channel"] = channel
             name = write_result(out, source, r, source_url=j.input if is_link else None)
             q.update(j.id, state="done", result=str(out / f"{name}.md"), error=None)
             if is_link:

@@ -55,3 +55,17 @@ def test_rerun_keeps_one_index_line(tmp_path):
         write_result(tmp_path, tmp_path / "a.png", r)
     lines = (tmp_path / "index.jsonl").read_text().splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["result"].startswith("a-")
+
+
+def test_preview_from_image_and_slide_folder(tmp_path):
+    pytest.importorskip("cv2")
+    from PIL import Image
+
+    from unsaid.cli import write_preview
+
+    folder = tmp_path / "set"
+    folder.mkdir()
+    Image.new("RGB", (1080, 1920), (200, 30, 30)).save(folder / "01.png")
+    out = tmp_path / "p.jpg"
+    assert write_preview(folder, out) and Image.open(out).size == (360, 640)
+    assert not write_preview(tmp_path / "missing.mp4", tmp_path / "q.jpg")

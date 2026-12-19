@@ -58,14 +58,39 @@ def upload_dir() -> Path:
 _info_cache: dict[tuple, dict] = {}
 
 
-def _finds(j: Job) -> tuple[list[dict], float | None]:
-    """What a finished job only showed (text, kind, first time on screen) and how long processing took."""
+_TAG = re.compile(r"(?<![\w&])#(\w[\w.-]*\w|\w)", re.UNICODE)
+
+
+def tags_in(text: str) -> list[str]:
+    """Hashtags of a caption, lower case, each once, in order."""
+    seen: dict[str, None] = {}
+    for t in _TAG.findall(text or ""):
+        seen.setdefault(t.lower(), None)
+    return list(seen)
+
+
+def channel_of(meta: dict, url: str | None) -> str:
+    """The channel a result came from: saved by the worker, else the @name in the link, else the site."""
+    if isinstance(meta.get("channel"), str) and meta["channel"].strip():
+        return meta["channel"].strip()
+    if url:
+        if m := re.search(r"/@([\w.-]+)", url):
+            return m.group(1)
+        host = re.sub(r"^www\.", "", url.split("://", 1)[-1].split("/", 1)[0].lower())
+        return host or "Own files"
+    return "Own files"
+
+
+def _read(j: Job) -> dict:
+    """What the library and the queue need from a finished job's result JSON."""
+    channel = channel_of({}, _url(j))
+    empty = {"finds": [], "seconds": None, "channel": channel, "tags": [], "kind": None, "duration": None}
     if not j.result:
-        return [], None
+        return empty
     try:
         d = json.loads(Path(j.result).with_suffix(".json").read_text("utf-8"))
     except (OSError, ValueError):
-        return [], None
+        return empty
     first: dict[str, dict] = {}
     for s in d.get("screen_texts", []):
         first.setdefault(s.get("text"), s)
@@ -73,8 +98,21 @@ def _finds(j: Job) -> tuple[list[dict], float | None]:
         {"text": t, "kind": first.get(t, {}).get("kind", "text"), "t": first.get(t, {}).get("start")}
         for t in d.get("only_on_screen", [])
     ]
-    seconds = d.get("meta", {}).get("seconds")
-    return finds, seconds if isinstance(seconds, int | float) else None
+    meta = d.get("meta", {}) if isinstance(d.get("meta"), dict) else {}
+    seconds = meta.get("seconds")
+    duration = d.get("duration")
+    return {
+        "finds": finds,
+        "seconds": seconds if isinstance(seconds, int | float) else None,
+        "channel": channel_of(meta, meta.get("url") or _url(j)),
+        "tags": tags_in(meta.get("description") or ""),
+        "kind": d.get("kind"),
+        "duration": duration if isinstance(duration, int | float) else None,
+    }
+
+
+def _url(j: Job) -> str | None:
+    return j.input if j.input.startswith(("http://", "https://")) else None
 
 
 def _estimate(jobs: list[Job], counts: dict[str, int]) -> int | None:
@@ -92,8 +130,7 @@ def _info(j: Job) -> dict:
     if k not in _info_cache:
         if len(_info_cache) > 10_000:
             _info_cache.clear()
-        finds, seconds = _finds(j)
-        _info_cache[k] = {"title": title(j), "finds": finds, "seconds": seconds}
+        _info_cache[k] = {"title": title(j), **_read(j), "thumb": _has_file(j, ".jpg")}
     return _info_cache[k]
 
 
@@ -140,6 +177,14 @@ def _result_file(j: Job, ext: str) -> Path:
     return p
 
 
+def _has_file(j: Job, ext: str) -> bool:
+    try:
+        _result_file(j, ext)
+    except HTTPException:
+        return False
+    return True
+
+
 def _escape(s: str) -> str:
     return (
         s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
@@ -164,11 +209,31 @@ def _inline(text: str) -> str:
     return _LINK_RE.sub(r'<a href="\1" rel="noopener noreferrer" target="_blank">\1</a>', t)
 
 
-def render_markdown(md: str) -> str:
-    """The small Markdown subset that to_markdown() writes. Every line is escaped before formatting."""
+_HASHTAG_HTML = re.compile(r"(?<![^\s(>])#(\w[\w.-]*\w|\w)")  # after a space, "(" or a tag: never in a URL
+
+
+def _short_url(url: str) -> str:
+    rest = re.sub(r"^https?://(www\.)?", "", url)
+    return rest if len(rest) <= 48 else rest[:45] + "…"
+
+
+def render_markdown(md: str, title: str = "") -> str:
+    """The small Markdown subset that to_markdown() writes. Every line is escaped before formatting.
+
+    With a title (the caption's first line), the file name moves below it as small print."""
     html: list[str] = []
     section, in_list = "", False
     for line in md.splitlines():
+        if line.startswith("# ") and title and not html:
+            html.append(f'<h1>{_escape(title)}</h1><p class="file quiet">{_escape(line[2:])}</p>')
+            continue
+        if line.startswith("Source: http") and " " not in line[8:].strip():
+            url = line[8:].strip()
+            html.append(
+                f'<p class="source"><a href="{_escape(url)}" rel="noopener noreferrer" target="_blank">'
+                f'Open original</a> <span class="quiet">{_escape(_short_url(url))}</span></p>'
+            )
+            continue
         if line.startswith("- "):
             if not in_list:
                 html.append('<ul class="only">' if section == "only on screen" else "<ul>")
@@ -186,6 +251,12 @@ def render_markdown(md: str) -> str:
             html.append(f"<h1>{_inline(line[2:])}</h1>")
         elif line.startswith("> "):
             html.append(f'<p class="err">{_inline(line[2:])}</p>')
+        elif line.strip() and section == "description":
+            text = _HASHTAG_HTML.sub(
+                lambda m: f'<a class="hashtag" href="/library?tag={m.group(1).lower()}">#{m.group(1)}</a>',
+                _inline(_unescape(line)),
+            )
+            html.append(f"<p>{text}</p>")
         elif line.strip():
             html.append(f"<p>{_inline(_unescape(line))}</p>")
     if in_list:
@@ -291,9 +362,13 @@ def app() -> FastAPI:
     def found_page():
         return _asset("found.html")
 
+    @api.get("/library", response_class=HTMLResponse)
+    def library_page():
+        return _asset("library.html")
+
     @api.get("/{name}.js")
     def script(name: str):
-        if name not in ("app", "found", "result", "theme"):
+        if name not in ("app", "found", "library", "result", "theme"):
             raise HTTPException(404)
         return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
 
@@ -335,6 +410,27 @@ def app() -> FastAPI:
                 name = info["title"] or _display(j.input)
                 items.append({"id": j.id, "title": name, "url": url, "finds": info["finds"]})
         return {"jobs": items}
+
+    @api.get("/api/library")
+    def library(q: Queue = Depends(queue)):
+        """Every finished job with what the grid shows and filters by, newest first."""
+        items = []
+        for j in reversed(q.jobs("done")):
+            info = _info(j)
+            items.append(
+                {
+                    "id": j.id,
+                    "title": info["title"] or _display(j.input),
+                    "url": _url(j),
+                    "channel": info["channel"],
+                    "tags": info["tags"],
+                    "kind": info["kind"],
+                    "duration": info["duration"],
+                    "finds": info["finds"],
+                    "thumb": info["thumb"],
+                }
+            )
+        return {"items": items}
 
     @api.post("/api/links")
     def add_links(body: Links, q: Queue = Depends(queue)):
@@ -401,7 +497,7 @@ def app() -> FastAPI:
     def result(j: Job = Depends(job)):
         md = _result_file(j, ".md").read_text("utf-8")
         page = _asset("result.html")
-        return page.replace("__ID__", str(j.id)).replace("__MD__", render_markdown(md))
+        return page.replace("__ID__", str(j.id)).replace("__MD__", render_markdown(md, _info(j)["title"]))
 
     @api.get("/results/{i:int}.md")
     def result_md(j: Job = Depends(job)):
@@ -412,6 +508,10 @@ def app() -> FastAPI:
     def result_json(j: Job = Depends(job)):
         p = _result_file(j, ".json")
         return FileResponse(p, media_type="application/json", filename=p.name)
+
+    @api.get("/results/{i:int}.jpg")
+    def result_jpg(j: Job = Depends(job)):
+        return FileResponse(_result_file(j, ".jpg"), media_type="image/jpeg")
 
     @api.get("/export.zip")
     def export():
