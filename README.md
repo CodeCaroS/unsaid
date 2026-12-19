@@ -67,7 +67,7 @@ docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d   # link
 | Place | What it holds |
 |---|---|
 | `./results/` | one `.md` and one `.json` per video plus `index.jsonl`, visible right in your file manager |
-| volume `data` | the queue (SQLite), downloaded videos, uploads |
+| volume `data` | the queue (SQLite), uploads, and videos while they are processed |
 | volume `models` | the Whisper model and the result cache |
 
 ### Configuration
@@ -84,6 +84,7 @@ Copy `.env.example` to `.env`, change what you need, and run `docker compose up 
 | `UNSAID_MAX_DOWNLOAD_MB` | `500` | largest file that is downloaded |
 | `UNSAID_MAX_DURATION` | `3600` | longest video in seconds |
 | `UNSAID_ALLOW_GENERIC` | `0` | `1` also downloads direct media links from sites yt-dlp has no extractor for |
+| `UNSAID_KEEP_MEDIA` | `0` | `1` keeps downloaded videos after processing. By default they are deleted once the result is written. |
 | `UNSAID_ALLOW_PRIVATE` | `0` | `1` allows links into your own network, e.g. a NAS (only if you trust everyone who can add links) |
 | `UNSAID_BIND` | `127.0.0.1` | network address the UI is published on, see below |
 | `UNSAID_WEB_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the UI answers to |
@@ -94,7 +95,7 @@ unsaid is built to run on a personal computer and to handle links it did not cho
 
 - **Only reachable from your computer.** The UI is published on `127.0.0.1` and answers only to `localhost`, which also blocks DNS-rebinding attacks from websites you visit.
 - **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response.
-- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. Redirects are checked the same way. Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
+- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
 - **Uploads stay in their folder.** File names are cleaned, only image, video and audio types are accepted, and each file is limited to 1 GB. Results are always shown escaped.
 - **Locked-down containers.** They run as an unprivileged user on a read-only file system with all Linux capabilities dropped, `no-new-privileges`, and limits on memory and processes. The web container can only read the results.
 - **Pinned dependencies.** `uv.lock` pins every Python package and the image is built with `--locked`. Dependabot keeps the lock file and the base image up to date.
@@ -142,7 +143,7 @@ uv run unsaid-web                          # the web UI on http://127.0.0.1:8080
 ```
 
 - The queue lives in `~/.local/share/unsaid/queue.db` (or `UNSAID_HOME`). Links can be added at any time, also while `run` is going, and `run` continues after an interruption.
-- Duplicates are recognised even when two short links point to the same video.
+- Duplicates are recognised even when two short links point to the same video, before the video is downloaded.
 - A failing link is tried up to three times and moves to the end of the queue so it does not block the others.
 - The caption is saved as `meta.description` and the link as `meta.url`. With tool lists, the caption often holds more than the video.
 
@@ -184,7 +185,7 @@ for path, r in read_all("clips/"):   # generator, r is a Result or an Exception
 ## Limits
 
 - Handwriting and heavily distorted effect fonts are read poorly.
-- Text that wraps over several lines comes out as separate lines.
+- Captions that wrap over several lines are joined when the lower line reads as the rest of the sentence (lower case, or after a word like "for" or "und"). Stacked list items stay separate. Captions that appear word by word are not joined.
 - On the CPU, `large-v3-turbo` takes roughly 1.5× the length of the clip (an 11 s clip took 16 s on 4 cores, model loading included). `--model small` is several times faster and less accurate for non-English speech.
 - Download only content you are allowed to download, and respect the terms of the sites you use.
 

@@ -33,9 +33,26 @@ def write_result(out: Path, target: Path, r: Result, source_url: str | None = No
     }
     if source_url:
         line["url"] = source_url
-    with (out / "index.jsonl").open("a", encoding="utf-8") as idx:
-        idx.write(json.dumps(line, ensure_ascii=False) + "\n")
+    _update_index(out / "index.jsonl", line)
     return name
+
+
+def _update_index(index: Path, line: dict) -> None:
+    """One line per result: a rerun replaces the old line instead of adding a second one."""
+    kept = []
+    if index.exists():
+        for raw in index.read_text("utf-8").splitlines():
+            try:
+                if json.loads(raw).get("result") == line["result"]:
+                    continue
+            except ValueError:
+                pass  # keep lines we cannot read rather than lose them
+            if raw.strip():
+                kept.append(raw)
+    kept.append(json.dumps(line, ensure_ascii=False))
+    tmp = index.with_suffix(".tmp")
+    tmp.write_text("\n".join(kept) + "\n", "utf-8")
+    tmp.replace(index)
 
 
 def add_model_args(ap: argparse.ArgumentParser) -> None:

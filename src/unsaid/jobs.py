@@ -14,25 +14,29 @@ Download limits (environment variables):
     UNSAID_MAX_DOWNLOAD_MB    largest file to download, default 500
     UNSAID_MAX_DURATION       longest video in seconds, default 3600
     UNSAID_ALLOW_GENERIC      "1" also downloads from sites yt-dlp has no extractor for (any direct media link)
+    UNSAID_KEEP_MEDIA         "1" keeps downloaded videos after processing (default: deleted once the result exists)
 See net.py for the host rules.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
+import shutil
 import signal
 import sqlite3
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 from urllib.parse import urlsplit
 
-from .net import UnsafeURL, check_url, open_url
+from .net import UnsafeURL, check_url, guarded, open_url
 
 STATES = ("pending", "running", "done", "failed", "duplicate")
 MAX_ATTEMPTS = 3
@@ -231,12 +235,25 @@ def _ytdlp_options(target: Path, **extra) -> dict:
     return opts
 
 
-def download(url: str, target: Path) -> tuple[Path, str]:
-    """Downloads a link into `target`. Returns (file or slide folder, content key)."""
+class Duplicate(Exception):
+    """The same content is already queued under another link."""
+
+
+def download(url: str, target: Path, claim: Callable[[str], bool] | None = None) -> tuple[Path, str]:
+    """Downloads a link into `target`. Returns (file or slide folder, content key).
+
+    `claim(key)` is asked before anything big is downloaded; when it returns False, Duplicate is raised."""
     check_url(url)
+    with guarded():
+        return _download(url, target, claim or (lambda _key: True))
+
+
+def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Path, str]:
     target.mkdir(parents=True, exist_ok=True)
     real = _resolve_short_link(url) if re.match(r"https?://(vm|vt)\.tiktok\.com/", url) else url
     tid = _tiktok_id(real)
+    if tid and not claim(f"tiktok:{tid}"):
+        raise Duplicate(f"tiktok:{tid}")
     if tid and "/photo/" in real:
         return _download_photos(real, tid, target), f"tiktok:{tid}"
     import yt_dlp
@@ -252,12 +269,14 @@ def download(url: str, target: Path) -> tuple[Path, str]:
             ) from ex
         if info.get("_type") in ("playlist", "multi_video"):
             raise UnsafeURL("playlists and channels are not processed; add the single video links instead")
+        key = f"{info.get('extractor_key', 'web').lower()}:{info.get('id')}"
+        if not claim(key):
+            raise Duplicate(key)
         info = ydl.process_ie_result(info, download=True)
         done = info.get("requested_downloads") or []
         file = Path(done[0]["filepath"]) if done else Path(ydl.prepare_filename(info))
         if not file.exists():
             raise RuntimeError("nothing was downloaded (larger or longer than the limits?)")
-    key = f"{info.get('extractor_key', 'web').lower()}:{info.get('id')}"
     return file, key
 
 
@@ -404,6 +423,15 @@ def _description(source: Path) -> str | None:
     return None
 
 
+def _drop_media(media_root: Path, i: int) -> None:
+    """Deletes the download of a finished job. Only unsaid's own media folder is touched."""
+    if os.environ.get("UNSAID_KEEP_MEDIA") == "1":
+        return
+    folder = (media_root / str(i)).resolve()
+    if folder.is_relative_to(media_root.resolve()) and folder.is_dir():
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_file: Path | None = None, **kw) -> int:
     """Processes pending jobs. Returns the number finished."""
     from .cli import write_result
@@ -428,13 +456,10 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
         try:
             if is_link:
                 if j.media and Path(j.media).exists():
-                    source, key = Path(j.media), None
+                    source = Path(j.media)
                 else:
-                    source, key = download(j.input, media_root / str(j.id))
-                if key and not q.remember_key(j.id, key):
-                    q.update(j.id, state="duplicate", media=str(source))
-                    print("    already queued (other link, same content)", file=sys.stderr)
-                    continue
+                    claim = functools.partial(q.remember_key, j.id)
+                    source, _key = download(j.input, media_root / str(j.id), claim=claim)
                 q.update(j.id, media=str(source))
             else:
                 source = Path(j.input)
@@ -445,8 +470,15 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
                 r.meta["description"] = text  # the caption is often the most complete source for tool lists
             name = write_result(out, source, r, source_url=j.input if is_link else None)
             q.update(j.id, state="done", result=str(out / f"{name}.md"), error=None)
+            if is_link:
+                _drop_media(media_root, j.id)  # the caption is kept in the result
+                q.update(j.id, media=None)
             finished += 1
             print(f"    done: {name}.md ({len(r.only_on_screen)} only on screen)", file=sys.stderr)
+        except Duplicate:
+            q.update(j.id, state="duplicate", error=None)
+            _drop_media(media_root, j.id)
+            print("    already queued (other link, same content), nothing downloaded", file=sys.stderr)
         except KeyboardInterrupt:
             q.update(j.id, state="pending")
             raise

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 – 2026-12-19
+
+- Captions that wrap over several lines become one line in `only_on_screen`, so a tool name split over two lines is no longer two fragments. Stacked list items stay separate.
+- A caption or transcript can no longer add sections or highlighted items to the result page: block markers at line starts are escaped in the Markdown.
+- Downloads are guarded at the connection level: every connection yt-dlp opens is checked, not only the first link.
+- Duplicates are recognised before the download (TikTok: from the video id in the link; other sites: from yt-dlp's metadata).
+- Downloaded videos are deleted once their result is written (`UNSAID_KEEP_MEDIA=1` keeps them).
+- `index.jsonl` keeps one line per result; running the same files again replaces the line.
+- Results from 1.0.0 in the cache are recomputed, since the version is part of the cache key.
+
 ## 1.0.0 – 2026-12-19
 
 First public release.

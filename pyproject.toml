@@ -1,6 +1,6 @@
 [project]
 name = "unsaid"
-version = "1.0.0"
+version = "1.1.0"
 description = "Pull the text out of videos and images locally: OCR, transcript, and what is only shown on screen but never said."
 readme = "README.md"
 license = "MIT"
