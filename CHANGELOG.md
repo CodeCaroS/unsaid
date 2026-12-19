@@ -2,6 +2,12 @@
 
 ## 1.1.0 – 2026-12-19
 
+- New web UI. Yellow highlighter marks one thing only: text that is shown and never said.
+  - The queue shows these lines for every finished video directly, not behind a link.
+  - The result page draws speech and screen text as two lanes on one time axis.
+  - *Everything only shown* (`/found`) collects them across all videos, filterable, with a copy button.
+  - Drop files anywhere on the page. Plain black and white otherwise, in light and dark mode.
+
 - Captions that wrap over several lines become one line in `only_on_screen`, so a tool name split over two lines is no longer two fragments. Stacked list items stay separate.
 - A caption or transcript can no longer add sections or highlighted items to the result page: block markers at line starts are escaped in the Markdown.
 - Downloads are guarded at the connection level: every connection yt-dlp opens is checked, not only the first link.

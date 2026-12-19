@@ -126,3 +126,35 @@ def test_remove_deletes_the_upload(client, tmp_path):
     assert sorted(p.name for p in uploads.glob("*/*")) == ["b.png"]
     assert client.delete("/api/jobs/2", headers=H).json() == {"ok": True}
     assert not any(uploads.iterdir())
+
+
+def _done_job(tmp_path, only, screen):
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    res = {"only_on_screen": only, "screen_texts": screen, "meta": {"description": "Three tools\n#fyp"}}
+    (out / "r1.json").write_text(json.dumps(res))
+    (out / "r1.md").write_text("# r1\n")
+    with jobs.Queue() as q:
+        q.add(["https://www.tiktok.com/@a/video/1"])
+        q.update(1, state="done", result=str(out / "r1.md"))
+
+
+def test_finds_in_status_and_found(client, tmp_path):
+    screen = [
+        {"text": "notion.so", "kind": "link", "start": 3.0},
+        {"text": "Canva", "kind": "text", "start": 5.0},
+    ]
+    _done_job(tmp_path, ["notion.so", "Canva"], screen)
+    j = client.get("/api/status").json()["jobs"][0]
+    assert j["title"] == "Three tools"
+    assert j["finds"] == [{"text": "notion.so", "kind": "link", "t": 3.0}, {"text": "Canva", "kind": "text", "t": 5.0}]
+    found = client.get("/api/found").json()["jobs"]
+    assert found[0]["id"] == 1 and found[0]["url"].startswith("https://www.tiktok.com/") and len(found[0]["finds"]) == 2
+    assert "only shown" in client.get("/found").text
+
+
+def test_scripts_are_served_and_nothing_else(client):
+    for name in ("app", "found", "result"):
+        r = client.get(f"/{name}.js")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+    assert client.get("/web.js").status_code == 404

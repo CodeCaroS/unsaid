@@ -2,38 +2,27 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>unsaid</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/app.css"></head>
 <body><main>
-<header><img src="/logo.svg" alt=""><div><h1><mark>un</mark>said</h1>
-  <div class="quiet">What is said, what is shown, and what is only shown.</div></div></header>
+<header><img src="/logo.svg" alt=""><h1><mark>un</mark>said</h1>
+  <nav><a href="/found">Everything only shown</a></nav></header>
 
-<div class="grid">
-  <div class="card">
-    <label for="links"><b>Add links</b> <span class="quiet">paste any text, the links are picked out</span></label>
-    <textarea id="links" placeholder="https://www.tiktok.com/@…/video/…&#10;https://youtu.be/…"></textarea>
-    <div class="row"><button id="add">Add to queue</button></div>
-  </div>
-  <div class="card">
-    <b>Upload files</b> <span class="quiet">videos, images, audio</span>
-    <label class="drop" id="drop" for="files">
-      <span>Drop files here or click to choose</span>
-      <span class="quiet" id="picked">nothing selected</span>
-      <input type="file" id="files" multiple accept="video/*,image/*,audio/*">
-    </label>
-    <div class="row">
-      <label><input type="checkbox" id="slides"> images belong together (one slide set)</label>
-      <button id="upload" disabled>Upload</button>
-    </div>
-  </div>
-</div>
-
-<div id="msg" class="quiet" role="status"></div>
-
-<div class="card">
-  <div class="counts" id="counts"></div>
+<section class="intake" id="drop">
+  <label for="links" class="quiet">Paste links (any text, the links are picked out) or drop videos, images and audio anywhere on this page</label>
+  <textarea id="links" placeholder="https://www.tiktok.com/@…/video/…&#10;https://youtu.be/…"></textarea>
   <div class="row">
-    <button class="secondary" id="retry">Retry failed</button>
-    <a href="/export.zip">Download all results (ZIP)</a>
+    <button id="add">Add links</button>
+    <label class="button secondary" for="files">Choose files</label>
+    <input type="file" id="files" multiple accept="video/*,image/*,audio/*">
+    <span id="picked" class="quiet"></span>
+    <label id="slides-label" hidden><input type="checkbox" id="slides"> images belong together (one slide set)</label>
+    <button id="upload" hidden>Upload</button>
   </div>
-</div>
+</section>
+
+<div id="msg" role="status"></div>
+
+<p class="summary"><span id="counts"></span>
+  <button class="link" id="retry" hidden>Retry failed</button>
+  <a href="/export.zip">All results as ZIP</a></p>
 
 <div id="groups"></div>
 <footer class="quiet" id="foot"></footer>

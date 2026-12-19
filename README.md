@@ -9,14 +9,14 @@
 
 <p align="center">
   <a href="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml"><img src="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/python-3.11–3.13-2f5d50" alt="Python 3.11–3.13">
-  <img src="https://img.shields.io/badge/license-MIT-2f5d50" alt="MIT license">
+  <img src="https://img.shields.io/badge/python-3.11–3.13-111111" alt="Python 3.11–3.13">
+  <img src="https://img.shields.io/badge/license-MIT-111111" alt="MIT license">
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.png">
-    <img src="docs/screenshots/queue-light.png" alt="The unsaid web UI: add links, upload files, follow the queue" width="760">
+    <img src="docs/screenshots/queue-light.png" alt="The unsaid web UI: every finished video shows what it only put on screen, highlighted, right in the queue" width="760">
   </picture>
 </p>
 
@@ -33,8 +33,10 @@ unsaid reads both channels and compares them:
 It works on videos, single images and photo carousels (a folder of images with optional sound). Paste links from TikTok, YouTube, Instagram and [the other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or upload files.
 
 <p align="center">
-  <img src="docs/screenshots/result.png" alt="A result: the lines that were only on screen are highlighted, followed by the timeline" width="620">
+  <img src="docs/screenshots/result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
 </p>
+
+In the web UI, yellow means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a filter for links and a button that copies them as plain text.
 
 ## Quick start (Docker)
 
