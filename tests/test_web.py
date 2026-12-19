@@ -209,3 +209,17 @@ def test_tags_and_channels():
     assert tags_in("Tools #CSS, #css! #web-dev and a#notatag &#39; #x") == ["css", "web-dev", "x"]
     assert channel_of({}, "https://www.youtube.com/watch?v=1") == "youtube.com"
     assert channel_of({}, None) == "Own files"
+
+
+def test_result_page_title_source_and_hashtag_links():
+    from unsaid.web import render_markdown
+
+    md = (
+        "# 7649.mp4\n\nvideo · 0:21\n\nSource: https://www.tiktok.com/@a/video/1#x\n\n"
+        "## Description\n\nTools #CSS (#web) a#no\n"
+    )
+    html = render_markdown(md, "Three tools")
+    assert '<h1>Three tools</h1><p class="file quiet">7649.mp4</p>' in html
+    assert ">Open original</a>" in html and 'href="https://www.tiktok.com/@a/video/1#x"' in html
+    assert 'href="/library?tag=css">#CSS</a>' in html and 'href="/library?tag=web"' in html and "a#no" in html
+    assert render_markdown("# f.mp4\n").startswith("<h1>f.mp4</h1>")

@@ -32,7 +32,8 @@ function lane(name, items, dur, caption) {
   for (const it of placed) {
     const b = el("button", undefined, "block " + it.cls);
     b.style.left = (100 * it.start / dur) + "%";
-    b.style.width = Math.max(0.6, 100 * (it.end - it.start) / dur) + "%";
+    const end = Math.min(it.end ?? it.start, dur);  // OCR can see a frame just past the reported duration
+    b.style.width = Math.max(0.6, 100 * (end - it.start) / dur) + "%";
     b.style.top = (it.row * 20 + 3) + "px";
     const label = time(it.start) + "–" + time(it.end) + " · " + it.text;
     b.setAttribute("aria-label", label);
@@ -50,8 +51,16 @@ async function draw() {
   const dur = r.duration;
   const only = new Set(r.only_on_screen);
   const said = r.segments.map(s => ({start: s.start, end: s.end, text: s.text, cls: "said"}));
-  const shown = r.screen_texts.filter(s => !s.busy && s.start != null).map(s => ({
+  // Busy lines (screen recordings, pages) are left out, unless they are a find: a silent screen recording
+  // can consist of nothing else, and its finds belong on the timeline
+  const shown = r.screen_texts.filter(s => s.start != null && (!s.busy || only.has(s.text))).map(s => ({
     start: s.start, end: s.end, text: s.text, cls: only.has(s.text) ? "only" : s.spoken ? "echo" : "other"}));
+  if (!said.length && !shown.length) {
+    lanes.append(el("p", "No timeline for this video: nothing was said, and nothing shown has a time.", "quiet"));
+    lanes.querySelector(".legend").hidden = true;
+    lanes.hidden = false;
+    return;
+  }
   const caption = el("p", "Point at or tab to a block to read it.", "caption quiet");
   const axis = el("div", undefined, "axis");
   const step = dur > 300 ? 60 : dur > 90 ? 30 : dur > 30 ? 10 : 5;

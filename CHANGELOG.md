@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New *Library* (`/library`, #12): every finished video as a card in a grid, with preview picture, channel, hashtags and its findings first. Filter by channel, by several hashtags at once, by text, hide read ones; the filter stays in the address. The worker now saves the channel (`meta.channel`) and a preview `NAME.jpg`; older results get their channel from the link.
+- Result page: a readable title (the caption) instead of the file name, *Open original*, hashtags link to the library filter, navigation and downloads apart. Fixed: silent screen recordings showed an empty timeline, because every text there is a "busy" line; finds are now always drawn, and a video with nothing to draw says so.
 - Fixed: TikTok photo posts failed in Europe with "image 1 could not be downloaded", because the European image host `tiktokcdn-eu.com` was not allowed (#10).
 - Made for big batches (#9): a progress bar with the time left, estimated from real processing times; waiting links fold to the next five; finished videos come before waiting ones; *Mark as read* moves a video into a folded "Read" group once its findings are taken over; *Copy all* per video; *Remove* asks once inline; common errors get a plain-language hint; the link box counts the links while you type.
 

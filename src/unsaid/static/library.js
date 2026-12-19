@@ -18,6 +18,7 @@ function setRead(id, on) {
   try { localStorage.setItem(READ_KEY, JSON.stringify([...s])); } catch { /* storage off */ }
 }
 const clock = t => t == null ? "" : Math.floor(t / 60) + ":" + String(Math.round(t % 60)).padStart(2, "0");
+const KINDS = {video: "Video", slides: "Photo post", image: "Image"};
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
 const state = { q: "", channel: "", tags: new Set(), hideRead: false, onlyFinds: false };
@@ -81,7 +82,7 @@ function drawTags(read) {
   for (const t of state.tags) box.append(tagChip(t, counts.get(t) || 0, true));
   for (const t of names) box.append(tagChip(t, counts.get(t), false));
   if (more > 0) {
-    const b = el("button", showAllTags ? "fewer tags" : "+" + more + " more", "link");
+    const b = el("button", showAllTags ? "Show fewer tags" : "Show " + more + " more tags", "secondary small-btn");
     b.type = "button"; b.addEventListener("click", () => { showAllTags = !showAllTags; draw(); });
     box.append(b);
   }
@@ -91,6 +92,7 @@ function tagChip(t, n, on) {
   b.setAttribute("aria-pressed", String(on));
   b.append(el("span", on ? "×" : String(n), "n"));
   b.title = on ? "Remove this tag from the filter" : "Show only cards with #" + t;
+  b.setAttribute("aria-label", on ? "Remove filter #" + t : "#" + t + ", " + plural(n, "card", "cards"));
   b.addEventListener("click", () => { toggleTag(t); });
   return b;
 }
@@ -127,7 +129,11 @@ function card(it, read) {
   if (it.thumb) {
     const img = el("img"); img.src = "/results/" + it.id + ".jpg"; img.alt = ""; img.loading = "lazy"; img.decoding = "async";
     link.append(img);
-  } else link.append(el("span", it.kind === "slides" ? "slides" : it.kind || "", "no-thumb"));
+  } else {
+    const none = el("span", undefined, "no-thumb");
+    none.append(el("span", "No preview", "np-title"), el("span", KINDS[it.kind] || "", "np-kind"));
+    link.append(none);
+  }
   if (it.duration) link.append(el("span", clock(it.duration), "dur"));
   c.append(link);
 
@@ -144,9 +150,21 @@ function card(it, read) {
 
   if (it.finds.length) {
     const ul = el("ul", undefined, "card-finds");
-    it.finds.slice(0, 4).forEach(f => ul.append(el("li", f.text, "find " + f.kind)));
+    ul.setAttribute("aria-label", "Shown, never said");
+    const fill = n => ul.replaceChildren(...it.finds.slice(0, n).map(f => el("li", f.text, "find " + f.kind)));
+    fill(4);
     body.append(ul);
-    if (it.finds.length > 4) body.append(el("p", "+" + (it.finds.length - 4) + " more shown, never said", "quiet small"));
+    if (it.finds.length > 4) {
+      const more = el("button", "+" + (it.finds.length - 4) + " more shown, never said", "link more-finds");
+      more.type = "button"; more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", () => {
+        const open = more.getAttribute("aria-expanded") !== "true";
+        fill(open ? it.finds.length : 4);
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? "Show fewer" : "+" + (it.finds.length - 4) + " more shown, never said";
+      });
+      body.append(more);
+    }
   } else body.append(el("p", "Nothing only shown: everything on screen was also said.", "quiet small"));
 
   if (it.tags.length) {
@@ -161,7 +179,7 @@ function card(it, read) {
 
   const foot = el("p", undefined, "card-foot");
   if (it.url && /^https?:\/\//i.test(it.url)) {
-    const s = el("a", "Original", "src"); s.href = it.url; s.target = "_blank"; s.rel = "noopener noreferrer"; foot.append(s);
+    const s = el("a", "Open original", "src"); s.href = it.url; s.target = "_blank"; s.rel = "noopener noreferrer"; foot.append(s);
   }
   const mark = el("button", isRead ? "Mark as unread" : "Mark as read", "link"); mark.type = "button";
   mark.addEventListener("click", () => { setRead(it.id, !isRead); draw(); });

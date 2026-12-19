@@ -209,11 +209,31 @@ def _inline(text: str) -> str:
     return _LINK_RE.sub(r'<a href="\1" rel="noopener noreferrer" target="_blank">\1</a>', t)
 
 
-def render_markdown(md: str) -> str:
-    """The small Markdown subset that to_markdown() writes. Every line is escaped before formatting."""
+_HASHTAG_HTML = re.compile(r"(?<![^\s(>])#(\w[\w.-]*\w|\w)")  # after a space, "(" or a tag: never in a URL
+
+
+def _short_url(url: str) -> str:
+    rest = re.sub(r"^https?://(www\.)?", "", url)
+    return rest if len(rest) <= 48 else rest[:45] + "…"
+
+
+def render_markdown(md: str, title: str = "") -> str:
+    """The small Markdown subset that to_markdown() writes. Every line is escaped before formatting.
+
+    With a title (the caption's first line), the file name moves below it as small print."""
     html: list[str] = []
     section, in_list = "", False
     for line in md.splitlines():
+        if line.startswith("# ") and title and not html:
+            html.append(f'<h1>{_escape(title)}</h1><p class="file quiet">{_escape(line[2:])}</p>')
+            continue
+        if line.startswith("Source: http") and " " not in line[8:].strip():
+            url = line[8:].strip()
+            html.append(
+                f'<p class="source"><a href="{_escape(url)}" rel="noopener noreferrer" target="_blank">'
+                f'Open original</a> <span class="quiet">{_escape(_short_url(url))}</span></p>'
+            )
+            continue
         if line.startswith("- "):
             if not in_list:
                 html.append('<ul class="only">' if section == "only on screen" else "<ul>")
@@ -231,6 +251,12 @@ def render_markdown(md: str) -> str:
             html.append(f"<h1>{_inline(line[2:])}</h1>")
         elif line.startswith("> "):
             html.append(f'<p class="err">{_inline(line[2:])}</p>')
+        elif line.strip() and section == "description":
+            text = _HASHTAG_HTML.sub(
+                lambda m: f'<a class="hashtag" href="/library?tag={m.group(1).lower()}">#{m.group(1)}</a>',
+                _inline(_unescape(line)),
+            )
+            html.append(f"<p>{text}</p>")
         elif line.strip():
             html.append(f"<p>{_inline(_unescape(line))}</p>")
     if in_list:
@@ -471,7 +497,7 @@ def app() -> FastAPI:
     def result(j: Job = Depends(job)):
         md = _result_file(j, ".md").read_text("utf-8")
         page = _asset("result.html")
-        return page.replace("__ID__", str(j.id)).replace("__MD__", render_markdown(md))
+        return page.replace("__ID__", str(j.id)).replace("__MD__", render_markdown(md, _info(j)["title"]))
 
     @api.get("/results/{i:int}.md")
     def result_md(j: Job = Depends(job)):
