@@ -1,0 +1,4 @@
+/* Load more: how many are shown, and a button for the next batch. The count is a status message, so it is
+   announced when new items arrive; the button keeps its width while loading. */
+.jn-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-3); }
+.jn-more__status { margin: 0; color: var(--jn-color-quiet); font-variant-numeric: tabular-nums; }

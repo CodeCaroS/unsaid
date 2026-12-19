@@ -1,0 +1,25 @@
+/* Bottom bar: three to five destinations at the bottom of compact windows, in the thumb zone. It sticks to the
+   bottom of its scroll container and keeps the home indicator's safe area free. The current item has two
+   signals: bold text and a line on its top edge. */
+.jn-bar {
+  position: sticky; bottom: 0; z-index: 1;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--jn-color-paper); border-top: 1px solid var(--jn-color-line);
+}
+.jn-bar__list { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.jn-bar__item {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: var(--jn-space-1);
+  min-height: var(--jn-size-target); padding: var(--jn-space-2) var(--jn-space-1); /* items touch: no dead gaps between targets */
+  font-size: var(--jn-text-s); text-align: center; text-decoration: none; color: var(--jn-color-quiet);
+}
+.jn-bar__item:hover { color: var(--jn-color-ink); }
+.jn-bar__item[aria-current="page"] { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); }
+.jn-bar__item[aria-current="page"]::before {
+  content: ""; position: absolute; inset: 0 var(--jn-space-3) auto; height: 3px;
+  border-radius: 0 0 var(--jn-radius-s) var(--jn-radius-s); background: var(--jn-color-accent);
+}
+.jn-bar__item:focus-visible { outline-offset: calc(var(--jn-focus-width) * -1); }
+.jn-bar__icon { width: var(--jn-icon-size); height: var(--jn-icon-size); display: grid; place-items: center; font-size: var(--jn-text-m); }
+.jn-bar__label { overflow-wrap: anywhere; }
+/* Focus Not Obscured (WCAG 2.4.11): the page scrolls a focused element above the bar, not under it. */
+:root:has(.jn-bar) { scroll-padding-block-end: calc(var(--jn-size-target) + var(--jn-space-2) + env(safe-area-inset-bottom, 0px)); }

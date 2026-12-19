@@ -1,0 +1,7 @@
+/* Keyboard: the visible hint for a shortcut, next to the action it triggers (menu entry, tooltip, button).
+   Write the text with formatShortcut() from behaviors/shortcut.js; mark it aria-hidden="true" and put the
+   shortcut in aria-keyshortcuts on the control, so it is announced once and in words. */
+.jn-kbd {
+  font: inherit; font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold);
+  color: var(--jn-color-quiet); white-space: nowrap; font-variant-numeric: tabular-nums;
+}

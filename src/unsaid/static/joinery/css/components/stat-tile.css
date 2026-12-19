@@ -1,0 +1,10 @@
+/* Stat tile: one number, its label and what it is compared with. No box around it: tiles are set apart
+   by space. Only a flagged tile gets the marker, as a thick line under it. */
+.jn-stat {
+  display: grid; gap: var(--jn-space-1); padding-block: var(--jn-space-2);
+  font-variant-numeric: tabular-nums;
+}
+.jn-stat__label { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-stat__value { margin: 0; font-size: var(--jn-text-xl); font-weight: var(--jn-weight-heavy); line-height: var(--jn-leading-tight); }
+.jn-stat__compare { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-stat--flag { box-shadow: inset 0 calc(var(--jn-size-line) * -1) var(--jn-color-marker); }

@@ -1,0 +1,9 @@
+/* Icons: inline SVG drawn with strokes, sized in em so they grow with the text beside them. The stroke
+   matches that text: 1.5px next to regular, 2px next to bold and on the current item. */
+.jn-icon, .jn-rail__icon > svg, .jn-bar__icon > svg {
+  inline-size: var(--jn-icon-size); block-size: var(--jn-icon-size); flex: none;
+  fill: none; stroke: currentColor; stroke-width: var(--jn-icon-stroke);
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+:is(strong, b, th, [aria-current], .jn-button--primary) > .jn-icon,
+.jn-rail__item[aria-current] .jn-rail__icon > svg, .jn-bar__item[aria-current] .jn-bar__icon > svg { stroke-width: var(--jn-icon-stroke-bold); }

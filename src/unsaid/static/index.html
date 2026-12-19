@@ -1,63 +1,72 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>unsaid</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/app.css"><script src="/theme.js"></script></head>
-<body class="wide">
-<a class="skip" href="#content">Skip to content</a>
-<header class="top"><a class="home" href="/"><img src="/logo.svg" alt="unsaid, start page"></a><span class="h1like" aria-hidden="true"><mark>un</mark>said</span>
-  <div class="look"><span class="switch" data-theme-switch></span></div></header>
-<main id="content" tabindex="-1"><h1 class="sr-only">unsaid: add videos, read what was only shown</h1>
+<title>unsaid</title><link rel="icon" href="/logo.svg">
+<script src="/joinery/behaviors/theme-boot.js" data-key="unsaid-look"></script>
+<link rel="stylesheet" href="/joinery/css/joinery.css"><link rel="stylesheet" href="/app.css">
+<script type="module" src="/joinery/behaviors/auto.js"></script></head>
+<body class="jn-root">
+<header class="jn-appbar page">
+  <a class="jn-skip" href="#content">Skip to content</a>
+  <a class="jn-appbar__home" href="/"><span class="jn-appbar__logo"><img src="/logo.svg" alt="" width="32" height="32"></span><span class="jn-appbar__title"><mark class="jn-mark">un</mark>said</span></a>
+  <div class="jn-appbar__end" data-look></div>
+</header>
+<main id="content" class="page" tabindex="-1"><h1 class="jn-sr">unsaid: add videos, read what was only shown</h1>
 
-<section class="intake" id="drop">
-  <label for="links"><b>1</b> Paste links <span class="quiet">from TikTok, YouTube, Instagram … any text works, the links are picked out</span></label>
-  <textarea id="links" placeholder="https://www.tiktok.com/@…/video/…&#10;https://youtu.be/…"></textarea>
-  <div class="row">
-    <button id="add">Add links</button>
-    <span class="quiet hint" id="found-count">or press Ctrl + Enter</span>
+<section class="intake" aria-label="Add videos">
+  <div class="jn-field">
+    <label class="jn-field__label" for="links">Paste links</label>
+    <textarea id="links" class="jn-field__control" rows="4" aria-describedby="links-hint" placeholder="https://www.tiktok.com/@…/video/…&#10;https://youtu.be/…"></textarea>
+    <p class="jn-field__hint" id="links-hint">From TikTok, YouTube, Instagram … any text works, the links are picked out. <span id="found-count">Ctrl + Enter adds them.</span></p>
+    <p><button type="button" class="jn-button jn-button--primary" id="add"><span class="jn-button__label">Add links</span></button></p>
   </div>
   <div class="files">
-    <span><b>2</b> or add your own files <span class="quiet">videos, images, audio, also by dropping them anywhere on this page</span></span>
-    <div class="row">
-      <label class="button secondary" for="files" tabindex="0" id="choose">Choose files</label>
-      <input type="file" id="files" multiple accept="video/*,image/*,audio/*">
-      <span id="picked"></span>
-      <label id="slides-label" hidden><input type="checkbox" id="slides"> these images are one post (slide set)</label>
-      <button id="upload" hidden>Upload</button>
+    <div class="jn-upload" id="drop">
+      <label class="jn-upload__zone"><input class="jn-upload__input" id="files" type="file" accept="video/*,image/*,audio/*" multiple><span class="jn-upload__label">Or add your own files</span> <span class="jn-upload__hint">videos, images, audio; you can also drop them anywhere on this page</span></label>
+    </div>
+    <div id="picked-box" hidden>
+      <p id="picked"></p>
+      <div class="jn-check" id="slides-box" hidden><input class="jn-check__input" type="checkbox" id="slides"><label class="jn-check__label" for="slides">These images are one post (a slide set)</label></div>
+      <p><button type="button" class="jn-button jn-button--primary" id="upload"><span class="jn-button__label">Upload</span></button>
+        <button type="button" class="jn-button jn-button--quiet" id="unpick"><span class="jn-button__label">Cancel</span></button></p>
     </div>
   </div>
 </section>
 
-<div id="msg" role="status" aria-live="polite"></div>
+<div id="msg" role="status"></div>
 
-<section class="summary">
-  <div class="bar" id="bar" hidden role="progressbar" aria-label="Queue progress"><span></span></div>
-  <p><span id="counts" role="status" aria-live="polite"></span> <span id="eta" class="quiet"></span>
-    <button class="link" id="retry" hidden>Retry failed</button>
+<section class="queue" aria-label="Queue">
+  <p class="jn-summary" id="summary"><span class="jn-summary__item" id="counts" role="status"></span><span class="jn-summary__note" id="eta" hidden></span></p>
+  <div class="jn-progress" id="bar" hidden role="progressbar" aria-label="Queue progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="jn-progress__fill"></span></div>
+  <p class="queue-tools"><button type="button" class="jn-button jn-button--secondary jn-button--small" id="retry" hidden><span class="jn-button__label">Retry failed</span></button>
     <a href="/export.zip">All results as ZIP</a></p>
+  <div id="groups"></div>
 </section>
 
-<div id="groups"></div>
+<section aria-labelledby="library" class="library">
+<h2 id="library">Library <span class="count" id="total"></span></h2>
+<p class="lede">Every finished video, photo post and file. <mark class="jn-mark">Marked</mark> lines were shown on screen and never said. Click one to copy it.</p>
 
-<section aria-labelledby="library">
-<h2 class="lead" id="library">Library <span class="quiet" id="total"></span></h2>
-<p class="lede">Every finished video, photo post and file. <mark>Highlighted</mark> lines were shown on screen and never said.</p>
-
-<section class="lib-filters" aria-label="Filter the library">
-  <div class="row">
-    <input type="search" id="q" placeholder="Search titles and finds, e.g. notion" aria-label="Search">
-    <label class="select">Channel
-      <select id="channel"><option value="">all channels</option></select></label>
-    <label><input type="checkbox" id="hide-read"> hide read</label>
-    <label><input type="checkbox" id="only-finds"> only with finds</label>
+<section class="jn-filterbar" aria-label="Filter the library">
+  <div class="jn-filterbar__controls">
+    <div class="jn-field search"><label class="jn-field__label" for="q">Search</label>
+      <input type="search" id="q" class="jn-field__control" placeholder="Titles and finds, e.g. notion"></div>
+    <div class="jn-field"><label class="jn-field__label" for="channel">Channel</label>
+      <select id="channel" class="jn-field__control jn-select"><option value="">All channels</option></select></div>
+    <div class="jn-check"><input class="jn-check__input" type="checkbox" id="hide-read"><label class="jn-check__label" for="hide-read">Hide read</label></div>
+    <div class="jn-check"><input class="jn-check__input" type="checkbox" id="only-finds"><label class="jn-check__label" for="only-finds">Only with finds</label></div>
   </div>
-  <div class="tags" id="tags" role="group" aria-label="Tags"></div>
-  <p class="active" id="active" hidden></p>
+  <div id="tags"></div>
+  <div id="active"></div>
+  <p class="jn-filterbar__result" id="result" role="status"></p>
 </section>
 
-<div id="grid" class="grid"></div>
-<p id="lib-msg" class="quiet" role="status"></p>
+<ul id="grid" class="jn-card-grid"></ul>
+<div id="lib-empty"></div>
 </section>
-<footer class="quiet" id="foot"></footer>
+<footer id="foot"></footer>
 </main>
+<div class="jn-toast jn-toast--plain" id="toast" role="status" data-duration="2500"></div>
+<script src="/ui.js"></script>
 <script src="/app.js"></script>
 <script src="/library.js"></script>
 </body></html>

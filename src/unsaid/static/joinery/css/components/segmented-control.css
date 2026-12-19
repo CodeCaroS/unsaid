@@ -1,0 +1,20 @@
+/* Segmented control: two to five mutually exclusive options, all visible at once. When the line is too short
+   (five themes on a 320 px phone) the options wrap and stretch to fill each row (WCAG 1.4.10); the 1px gaps
+   over the line-colored ground are the separators, across and down. */
+.jn-segmented {
+  display: inline-flex; flex-wrap: wrap; gap: 1px; max-width: 100%;
+  border: 1px solid var(--jn-color-line); border-radius: var(--jn-radius-m); overflow: hidden; background: var(--jn-color-line);
+}
+.jn-segmented__option {
+  flex: 1 1 auto; min-height: var(--jn-size-target-min); padding: var(--jn-space-1) var(--jn-space-3);
+  font: inherit; font-size: var(--jn-text-s);
+  border: 0; border-radius: 0; background: var(--jn-color-paper); color: var(--jn-color-quiet); cursor: pointer;
+  transition: scale var(--jn-motion-fast) var(--jn-motion-ease);
+}
+.jn-segmented__option[aria-pressed="true"] {
+  background: var(--jn-color-accent); color: var(--jn-color-on-accent); font-weight: var(--jn-weight-bold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .jn-segmented__option:active:not([aria-pressed="true"]) { scale: var(--jn-motion-press); }
+}
+@media (prefers-reduced-motion: reduce) { .jn-segmented__option { transition: none; } }

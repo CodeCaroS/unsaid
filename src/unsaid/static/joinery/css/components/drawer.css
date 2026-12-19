@@ -1,0 +1,52 @@
+/* Drawer: a modal Dialog at the inline start edge, for many or rarely used destinations. It slides in
+   from the side, a click beside it closes it (closedby="any"), and it always has a visible close button.
+   The current destination has two signals, like the navigation rail: a filled background and a bar. */
+.jn-dialog.jn-drawer {
+  box-sizing: border-box; width: min(20rem, calc(100vw - var(--jn-size-target))); max-width: none;
+  height: 100dvh; max-height: none; margin-block: 0; margin-inline: 0 auto;
+  padding: 0 var(--jn-space-3) calc(var(--jn-space-4) + env(safe-area-inset-bottom));
+  padding-inline-start: max(var(--jn-space-3), env(safe-area-inset-left));
+  border-block: 0; border-inline-start: 0; border-radius: 0;
+  border-start-end-radius: var(--jn-radius-l); border-end-end-radius: var(--jn-radius-l);
+  overflow-y: auto; overscroll-behavior: contain;
+  scale: none;
+  transition: translate var(--jn-motion-slow) var(--jn-motion-ease), opacity var(--jn-motion-fast) var(--jn-motion-ease),
+    overlay var(--jn-motion-slow) allow-discrete, display var(--jn-motion-slow) allow-discrete;
+}
+.jn-dialog.jn-drawer:not([open]) { translate: -100% 0; scale: none; opacity: 1; }
+.jn-dialog.jn-drawer:dir(rtl):not([open]) { translate: 100% 0; }
+@starting-style {
+  .jn-dialog.jn-drawer[open] { translate: -100% 0; scale: none; opacity: 1; }
+  .jn-dialog.jn-drawer:dir(rtl)[open] { translate: 100% 0; }
+}
+.jn-drawer__bar {
+  position: sticky; top: 0; z-index: 1;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--jn-space-2);
+  padding: var(--jn-space-3) 0 var(--jn-space-2); background: var(--jn-color-raised);
+}
+.jn-drawer__bar .jn-dialog__title { margin: 0; }
+.jn-drawer__close {
+  display: inline-grid; place-items: center; min-width: var(--jn-size-target); min-height: var(--jn-size-target);
+  padding: 0; font: inherit; font-size: var(--jn-text-l); line-height: 1;
+  color: inherit; background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
+}
+.jn-drawer__close:hover { background: var(--jn-color-soft); }
+.jn-drawer__nav { margin-top: var(--jn-space-2); }
+.jn-drawer__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.jn-drawer__item {
+  position: relative; display: flex; align-items: center; min-height: var(--jn-size-target);
+  padding: var(--jn-space-2) var(--jn-space-3); /* no gaps between items: hover never flickers */
+  text-decoration: none; color: var(--jn-color-quiet); border-radius: var(--jn-radius-m);
+}
+.jn-drawer__item:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); }
+.jn-drawer__item[aria-current="page"] { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); background: var(--jn-color-soft); }
+.jn-drawer__item[aria-current="page"]::before {
+  content: ""; position: absolute; inset-block: var(--jn-space-2); inset-inline-start: 0; width: 3px;
+  border-radius: var(--jn-radius-round); background: var(--jn-color-accent);
+}
+.jn-drawer__footer { margin-top: var(--jn-space-4); padding-top: var(--jn-space-3); border-top: 1px solid var(--jn-color-line); }
+@media (prefers-reduced-motion: reduce) {
+  .jn-dialog.jn-drawer, .jn-dialog.jn-drawer:not([open]), .jn-dialog.jn-drawer:dir(rtl):not([open]) { translate: none; }
+  .jn-dialog.jn-drawer:not([open]) { opacity: 0; }
+  @starting-style { .jn-dialog.jn-drawer[open], .jn-dialog.jn-drawer:dir(rtl)[open] { translate: none; opacity: 0; } }
+}

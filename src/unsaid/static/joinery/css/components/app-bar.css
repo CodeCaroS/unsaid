@@ -1,0 +1,26 @@
+/* App bar: the page header. The name (with an optional logo) links home, the main navigation sits
+   beside it, and the end holds tools such as the ThemeSwitch. No fill, no shadow, no border box: a line
+   below separates it from the page. On narrow windows the navigation wraps under the name. */
+.jn-appbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2) var(--jn-space-5);
+  padding-block: var(--jn-space-3); border-bottom: 1px solid var(--jn-color-line);
+}
+.jn-appbar__home {
+  display: inline-flex; align-items: center; gap: var(--jn-space-2); min-height: var(--jn-size-target);
+  font-size: var(--jn-text-l); font-weight: var(--jn-weight-heavy); color: inherit; text-decoration: none;
+}
+.jn-appbar__logo { display: inline-flex; flex: none; }
+.jn-appbar__title { overflow-wrap: anywhere; }
+.jn-appbar__nav { flex: 1 1 auto; min-width: 0; }
+.jn-appbar__list { display: flex; flex-wrap: wrap; gap: 0 var(--jn-space-1); margin: 0; padding: 0; list-style: none; }
+.jn-appbar__item {
+  display: inline-flex; align-items: center; min-height: var(--jn-size-target); padding-inline: var(--jn-space-2);
+  color: var(--jn-color-quiet); text-decoration: none; border-radius: var(--jn-radius-m);
+}
+.jn-appbar__item:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); }
+/* Current page: ink, bold and underlined, three signals besides color. */
+.jn-appbar__item[aria-current="page"] {
+  color: var(--jn-color-ink); font-weight: var(--jn-weight-bold);
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--jn-color-accent);
+}
+.jn-appbar__end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2); margin-inline-start: auto; }

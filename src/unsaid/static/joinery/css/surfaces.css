@@ -1,0 +1,16 @@
+/* Surfaces: masked edges for scroll areas. The fade only appears on a side where there is more to scroll:
+   a scroll-driven animation moves the mask stops, and a list that does not overflow has no timeline, so
+   no fade. Without scroll-driven animations there is no fade at all, never a fade over the first item. */
+@property --jn-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --jn-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.jn-scroll-fade, .jn-command__list {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--jn-fade-start), #000 calc(100% - var(--jn-fade-end)), transparent);
+}
+@supports (animation-timeline: scroll()) {
+  .jn-scroll-fade, .jn-command__list { animation: jn-scroll-fade linear both; animation-timeline: scroll(self); }
+}
+@keyframes jn-scroll-fade {
+  0% { --jn-fade-start: 0px; --jn-fade-end: var(--jn-space-4); }
+  10%, 90% { --jn-fade-start: var(--jn-space-4); --jn-fade-end: var(--jn-space-4); }
+  100% { --jn-fade-start: var(--jn-space-4); --jn-fade-end: 0px; }
+}

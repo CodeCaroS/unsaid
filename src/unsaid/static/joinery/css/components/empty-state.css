@@ -1,0 +1,6 @@
+/* Empty state: says why a place is empty and what to do next, with at most one primary action.
+   Left-aligned with the content it stands in for, not a centered poster. */
+.jn-empty { display: grid; justify-items: start; gap: var(--jn-space-2); max-width: 32rem; padding: var(--jn-space-5) 0; }
+.jn-empty__title { margin: 0; font-size: var(--jn-text-l); font-weight: var(--jn-weight-bold); line-height: var(--jn-leading-tight); }
+.jn-empty__text { margin: 0; color: var(--jn-color-quiet); }
+.jn-empty__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-3); margin-top: var(--jn-space-2); }

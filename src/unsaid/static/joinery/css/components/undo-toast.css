@@ -1,0 +1,30 @@
+/* Undo toast: a dark box low in the middle of the screen, in the thumb zone and above the safe area. The outer
+   element is the live region and stays in place without any look; only the box appears and disappears. */
+.jn-toast {
+  position: fixed; inset: auto 0 calc(var(--jn-space-4) + env(safe-area-inset-bottom, 0px)); z-index: 10;
+  display: flex; justify-content: center; padding-inline: var(--jn-space-3); pointer-events: none;
+}
+.jn-toast__box {
+  display: flex; align-items: center; gap: var(--jn-space-3); max-width: 32rem;
+  padding: var(--jn-space-1) var(--jn-space-1) var(--jn-space-1) var(--jn-space-4);
+  border-radius: var(--jn-radius-l); background: var(--jn-color-ink); color: var(--jn-color-paper);
+  box-shadow: 0 var(--jn-space-2) var(--jn-space-5) color-mix(in srgb, var(--jn-color-ink) 25%, transparent);
+  pointer-events: auto;
+  transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), translate var(--jn-motion-slow) var(--jn-motion-ease);
+}
+@starting-style { .jn-toast__box { opacity: 0; translate: 0 var(--jn-space-3); } }
+.jn-toast__message { margin: 0; }
+.jn-toast__undo {
+  min-height: var(--jn-size-target); padding: 0 var(--jn-space-3); flex: none;
+  font: inherit; font-weight: var(--jn-weight-bold); color: inherit; background: transparent;
+  border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
+}
+.jn-toast__undo:hover { background: color-mix(in srgb, var(--jn-color-paper) 16%, transparent); }
+.jn-toast__undo:focus-visible { outline-color: var(--jn-color-paper); outline-offset: calc(var(--jn-focus-width) * -1); }
+/* Reduced motion: fade only. */
+@media (prefers-reduced-motion: reduce) {
+  .jn-toast__box { transition: opacity var(--jn-motion-fast) linear; }
+  @starting-style { .jn-toast__box { translate: none; } }
+}
+/* Focus Not Obscured (WCAG 2.4.11): while the toast shows, focus scrolls into view above it. */
+:root:has(.jn-toast__box) { scroll-padding-block-end: calc(var(--jn-size-target) * 2 + var(--jn-space-4) + env(safe-area-inset-bottom, 0px)); }

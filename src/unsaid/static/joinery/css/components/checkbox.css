@@ -1,0 +1,11 @@
+/* Checkbox: a native checkbox with its label beside it, for choices that are sent with a form, and for
+   consent, which is never ticked in advance. The whole row is the target. */
+.jn-check { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--jn-space-1) var(--jn-space-2); align-items: start; }
+.jn-check__input {
+  width: var(--jn-size-target-min); height: var(--jn-size-target-min); margin: 0;
+  accent-color: var(--jn-color-accent); cursor: pointer;
+}
+.jn-check__label { padding-block: 2px; cursor: pointer; }
+.jn-check__hint, .jn-check__error { grid-column: 2; margin: 0; font-size: var(--jn-text-s); }
+.jn-check__hint { color: var(--jn-color-quiet); }
+.jn-check__error { font-weight: var(--jn-weight-bold); color: var(--jn-color-error); }

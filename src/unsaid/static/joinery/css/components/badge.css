@@ -1,0 +1,11 @@
+/* Badge: a count or a dot on another element, e.g. unread messages on a navigation item. Not a pill
+   (anti-patterns #8): a small block with the system's smallest radius, or a round dot. The number on
+   screen is decoration; the hidden text puts the full count into the name of the element around it. */
+.jn-badge {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  min-width: 1.25rem; height: 1.25rem; padding: 0 var(--jn-space-1); margin-inline-start: var(--jn-space-1);
+  font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); line-height: 1; font-variant-numeric: tabular-nums;
+  color: var(--jn-color-on-accent); background: var(--jn-color-accent); border-radius: var(--jn-radius-s);
+}
+/* Something new without a number: a dot, 8 px, still 3:1 against the paper (WCAG 1.4.11). */
+.jn-badge--dot { min-width: 0; width: 8px; height: 8px; padding: 0; border-radius: var(--jn-radius-round); }

@@ -1,0 +1,6 @@
+/* Copy button: a Button that puts a value on the clipboard, with a short status beside it that is both
+   shown and announced. The button's name never changes, so it is not re-read on every press. */
+.jn-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2); }
+.jn-copy__status { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-copy__status:empty { display: none; }
+.jn-copy__button { flex: none; }

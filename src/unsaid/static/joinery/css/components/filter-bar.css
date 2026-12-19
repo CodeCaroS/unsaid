@@ -1,0 +1,8 @@
+/* Filter bar: search, filters and sort above a list, and one line that says how many results there are,
+   announced politely. Sticky (jn-filterbar--sticky) it stays at the top while the list scrolls; it
+   reports its height so focused elements scroll into view below it, not under it (WCAG 2.4.11). */
+.jn-filterbar { display: grid; gap: var(--jn-space-3); padding-block: var(--jn-space-3); background: var(--jn-color-paper); }
+.jn-filterbar--sticky { position: sticky; top: 0; z-index: 2; }
+:root:has(.jn-filterbar--sticky) { scroll-padding-block-start: calc(var(--jn-filterbar-height, 0px) + var(--jn-space-2)); }
+.jn-filterbar__controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--jn-space-3) var(--jn-space-4); }
+.jn-filterbar__result { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); font-variant-numeric: tabular-nums; }

@@ -84,7 +84,7 @@ def test_result_page_is_escaped(client, tmp_path):
     q.update(1, state="done", result=str(out / "v-1.md"))
     html = client.get("/results/1").text
     assert "&lt;script&gt;" in html and "<script>alert" not in html
-    assert "<mark>&lt;b&gt;x&lt;/b&gt;</mark>" in html and '"onmouseover' not in html
+    assert '<mark class="jn-mark">&lt;b&gt;x&lt;/b&gt;</mark>' in html and '"onmouseover' not in html
     assert client.get("/results/1.json").json()["meta"]["description"] == "Title"
     assert client.get("/api/status").json()["jobs"][0]["title"] == "Title"
     assert client.get("/export.zip").content[:2] == b"PK"
@@ -153,10 +153,23 @@ def test_finds_in_status_and_found(client, tmp_path):
 
 
 def test_scripts_are_served_and_nothing_else(client):
-    for name in ("app", "library", "result", "theme"):
+    for name in ("app", "library", "result", "ui"):
         r = client.get(f"/{name}.js")
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert client.get("/web.js").status_code == 404
+
+
+def test_joinery_is_served_from_the_vendored_copy_only(client):
+    css = client.get("/joinery/css/joinery.css")
+    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css") and "@import" in css.text
+    assert client.get("/joinery/css/components/card.css").status_code == 200
+    js = client.get("/joinery/behaviors/auto.js")
+    assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
+    for bad in ("../web.py", "css/../../web.py", "LICENSE", "VERSION", "css/nope.css", "behaviors/x.css",
+                "behaviors/%2e%2e/auto.js", "behaviors/..%2fweb.py"):
+        assert client.get("/joinery/" + bad).status_code == 404, bad
+    html = client.get("/").text
+    assert 'href="/joinery/css/joinery.css"' in html and 'src="/joinery/behaviors/auto.js"' in html
 
 
 def test_status_estimates_time_left(client, tmp_path):

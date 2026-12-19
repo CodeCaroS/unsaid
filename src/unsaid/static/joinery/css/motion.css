@@ -1,0 +1,18 @@
+/* Motion: page-wide rules that belong to no single component.
+   Directional slides for view transitions started with changeView() from behaviors/view.js:
+   forward moves the old view out to the left and the new one in from the right, back does the opposite.
+   A short distance plus a fade says the direction without sweeping the whole screen. */
+@media (prefers-reduced-motion: no-preference) {
+  html:active-view-transition-type(forward)::view-transition-old(root) { animation: var(--jn-motion-slow) var(--jn-motion-ease) both jn-out-to-left; }
+  html:active-view-transition-type(forward)::view-transition-new(root) { animation: var(--jn-motion-slow) var(--jn-motion-ease) both jn-in-from-right; }
+  html:active-view-transition-type(back)::view-transition-old(root) { animation: var(--jn-motion-slow) var(--jn-motion-ease) both jn-out-to-right; }
+  html:active-view-transition-type(back)::view-transition-new(root) { animation: var(--jn-motion-slow) var(--jn-motion-ease) both jn-in-from-left; }
+}
+@keyframes jn-out-to-left { to { opacity: 0; translate: calc(var(--jn-space-6) * -1) 0; } }
+@keyframes jn-in-from-right { from { opacity: 0; translate: var(--jn-space-6) 0; } }
+@keyframes jn-out-to-right { to { opacity: 0; translate: var(--jn-space-6) 0; } }
+@keyframes jn-in-from-left { from { opacity: 0; translate: calc(var(--jn-space-6) * -1) 0; } }
+/* Under reduced motion a view transition (also one started by CSS navigation) changes at once. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
+}

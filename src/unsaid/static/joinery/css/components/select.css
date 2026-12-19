@@ -1,0 +1,3 @@
+/* Select: a native <select> in the TextField frame (label above, hint or error below). The browser draws
+   the arrow and the list, so it works with every keyboard, screen reader and touch picker. */
+.jn-select { appearance: auto; padding-inline-end: var(--jn-space-2); cursor: pointer; }

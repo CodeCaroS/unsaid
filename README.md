@@ -33,12 +33,12 @@ unsaid reads both channels and compares them:
 It works on videos, single images and photo carousels (a folder of images with optional sound). Paste links from TikTok, YouTube, Instagram and [the other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or upload files.
 
 <p align="center">
-  <img src="docs/screenshots/ui-result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
+  <img src="docs/screenshots/ui-result.png" alt="A result: what is said, what is shown and what is only shown as lanes on one time axis, the parts that are only shown highlighted" width="620">
 </p>
 
 The web UI is one page. On top you add links or files and see what is still running, waiting or failed. Below, every finished video is a card: a preview picture, the channel, the caption and, first of all, what was only shown. The highlighter means one thing only: shown on screen and never said. Click a marked line to copy it, or *Copy all*. Filter the cards by channel, by one or more hashtags, by text, and hide what you have already marked as read; the filter is kept in the address, so a filtered view can be bookmarked.
 
-A card opens the result page. It puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. Two switches at the top right set the look: *Light*, *Dark* or *Auto* (follows the system), and the colours *Plain* or *Blue*. The browser remembers both.
+A card opens the result page. It puts speech and screen text on lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. Two switches at the top right set the look: *Light*, *Dark* or *System*, and one of five themes (plain, blue, contrast, csv, pencil). The browser remembers both. The UI is built with [joinery](https://github.com/CodeCaroS/joinery); a copy of its core ships in `src/unsaid/static/joinery/` and `scripts/vendor-joinery.sh <joinery checkout>` updates it.
 
 <p align="center">
   <img src="docs/screenshots/ui-home-blue.png" alt="The start page in the blue theme" width="760">
