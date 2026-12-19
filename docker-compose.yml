@@ -13,12 +13,16 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
   restart: unless-stopped
+  init: true                       # forwards docker stop to the app, so a running job is put back cleanly
+  stop_grace_period: 20s
   environment: &env
     UNSAID_PASSWORD: ${UNSAID_PASSWORD:-}
     UNSAID_WEB_HOSTS: ${UNSAID_WEB_HOSTS:-localhost,127.0.0.1,[::1]}
     UNSAID_ALLOWED_HOSTS: ${UNSAID_ALLOWED_HOSTS:-}
     UNSAID_MAX_DOWNLOAD_MB: ${UNSAID_MAX_DOWNLOAD_MB:-500}
     UNSAID_MAX_DURATION: ${UNSAID_MAX_DURATION:-3600}
+    UNSAID_ALLOW_PRIVATE: ${UNSAID_ALLOW_PRIVATE:-0}
+    UNSAID_ALLOW_GENERIC: ${UNSAID_ALLOW_GENERIC:-0}
 
 services:
   web:

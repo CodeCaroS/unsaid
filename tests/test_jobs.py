@@ -16,8 +16,20 @@ def q(tmp_path, monkeypatch):
 
 
 def _result(src: str) -> Result:
-    return Result(schema="unsaid/1", source=src, sha256="ab" * 32, kind="video", duration=1.0, language="en",
-                  transcript="hello", segments=[], screen_texts=[], only_on_screen=[], timeline=[], meta={})
+    return Result(
+        schema="unsaid/1",
+        source=src,
+        sha256="ab" * 32,
+        kind="video",
+        duration=1.0,
+        language="en",
+        transcript="hello",
+        segments=[],
+        screen_texts=[],
+        only_on_screen=[],
+        timeline=[],
+        meta={},
+    )
 
 
 def test_links_in_text():
@@ -100,3 +112,30 @@ def test_status_markdown(q, tmp_path, monkeypatch):
 def test_download_checks_url_first(tmp_path):
     with pytest.raises(UnsafeURL):
         jobs.download("http://127.0.0.1/video.mp4", tmp_path)
+
+
+def test_failed_job_moves_behind_the_others(q, tmp_path, monkeypatch):
+    seen = []
+
+    def download(url, target):
+        seen.append(url)
+        if url.endswith("flaky"):
+            raise RuntimeError("timeout")
+        target.mkdir(parents=True, exist_ok=True)
+        f = target / "v.mp4"
+        f.write_bytes(b"x")
+        return f, url
+
+    monkeypatch.setattr(jobs, "download", download)
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    q.add(["https://x/flaky", "https://x/a", "https://x/b"])
+    jobs.work(q, tmp_path / "out")
+    assert seen[:3] == ["https://x/flaky", "https://x/a", "https://x/b"]
+    assert [j.input for j in q.jobs("done")] == ["https://x/a", "https://x/b"]
+
+
+def test_queue_is_a_context_manager(tmp_path):
+    with jobs.Queue(tmp_path / "q.db") as q:
+        q.add(["https://x/1"])
+    with jobs.Queue(tmp_path / "q.db") as q:
+        assert q.counts()["pending"] == 1

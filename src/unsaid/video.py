@@ -146,8 +146,17 @@ def _track(open_, lines: list[Line], t, step, h):
             e._variants.append((line.text, line.score))
             keep.append(e)
         else:
-            keep.append(Overlay(t, t + step, line.text, line.score, round(line.y / h, 3),
-                                _box=box, _variants=[(line.text, line.score)]))
+            keep.append(
+                Overlay(
+                    t,
+                    t + step,
+                    line.text,
+                    line.score,
+                    round(line.y / h, 3),
+                    _box=box,
+                    _variants=[(line.text, line.score)],
+                )
+            )
     ended = [e for i, e in enumerate(open_) if i not in used]
     return keep, ended
 

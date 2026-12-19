@@ -29,8 +29,9 @@ def test_time_window_matters():
     assert spoken_similarity("Check standing orders", SEGS, 0, 3) < 80
 
 
-@pytest.mark.parametrize("t", ["Untertitel im Auftrag des ZDF, 2021", "Vielen Dank fürs Zuschauen!",
-                               "Thanks for watching!", "♪♪", "[Music]"])
+@pytest.mark.parametrize(
+    "t", ["Untertitel im Auftrag des ZDF, 2021", "Vielen Dank fürs Zuschauen!", "Thanks for watching!", "♪♪", "[Music]"]
+)
 def test_hallucinations(t):
     assert is_hallucination(t)
 
@@ -49,13 +50,39 @@ def slide_video(tmp_path):
     out = tmp_path / "slides.mp4"
 
     def dt(text, a, b):
-        return (f"drawtext=fontfile={FONT}:text='{text}':fontsize=40:fontcolor=white:borderw=3:"
-                f"bordercolor=black:x=(w-tw)/2:y=500:enable='between(t,{a},{b - 0.01})'")
-    vf = ",".join([dt("Money tip\\: keep a budget book", 0, 4), dt("50/30/20 rule", 4, 8),
-                   dt("Check standing orders", 8, 12),
-                   f"drawtext=fontfile={FONT}:text='@budgetcoach':fontsize=30:fontcolor=white:x=40:y=1150"])
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0x14213D:s=720x1280:r=30:d=12",
-                    "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)], check=True)
+        return (
+            f"drawtext=fontfile={FONT}:text='{text}':fontsize=40:fontcolor=white:borderw=3:"
+            f"bordercolor=black:x=(w-tw)/2:y=500:enable='between(t,{a},{b - 0.01})'"
+        )
+
+    vf = ",".join(
+        [
+            dt("Money tip\\: keep a budget book", 0, 4),
+            dt("50/30/20 rule", 4, 8),
+            dt("Check standing orders", 8, 12),
+            f"drawtext=fontfile={FONT}:text='@budgetcoach':fontsize=30:fontcolor=white:x=40:y=1150",
+        ]
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x14213D:s=720x1280:r=30:d=12",
+            "-vf",
+            vf,
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(out),
+        ],
+        check=True,
+    )
     return out
 
 
@@ -92,7 +119,7 @@ def test_subfolder_is_a_slide_set(tmp_path):
 
 def test_silent_video_keeps_text_cards():
     st = core.ScreenText("4. Prompt caching", 0.0, 10.0, 0.99, 0.4, None, "text", False, 0, busy=True)
-    assert not core._is_overlay(st)               # with speech: a page shown, not an overlay
-    assert core._is_overlay(st, silent=True)      # without speech: the text is the content
+    assert not core._is_overlay(st)  # with speech: a page shown, not an overlay
+    assert core._is_overlay(st, silent=True)  # without speech: the text is the content
     r = core._build("x.mp4", "0" * 64, "video", 10.0, None, [], [st])
     assert r.only_on_screen == ["4. Prompt caching"]

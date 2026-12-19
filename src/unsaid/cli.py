@@ -24,8 +24,13 @@ def write_result(out: Path, target: Path, r: Result, source_url: str | None = No
     name = _name(target, r)
     (out / f"{name}.json").write_text(json.dumps(r.to_dict(), ensure_ascii=False, indent=2), "utf-8")
     (out / f"{name}.md").write_text(to_markdown(r), "utf-8")
-    line = {"source": str(target), "result": f"{name}.json", "kind": r.kind,
-            "only_on_screen": len(r.only_on_screen), "speech_chars": len(r.transcript)}
+    line = {
+        "source": str(target),
+        "result": f"{name}.json",
+        "kind": r.kind,
+        "only_on_screen": len(r.only_on_screen),
+        "speech_chars": len(r.transcript),
+    }
     if source_url:
         line["url"] = source_url
     with (out / "index.jsonl").open("a", encoding="utf-8") as idx:
@@ -34,8 +39,11 @@ def write_result(out: Path, target: Path, r: Result, source_url: str | None = No
 
 
 def add_model_args(ap: argparse.ArgumentParser) -> None:
-    ap.add_argument("--model", default="large-v3-turbo",
-                    help="Whisper model: large-v3-turbo, small, base … (default: large-v3-turbo)")
+    ap.add_argument(
+        "--model",
+        default="large-v3-turbo",
+        help="Whisper model: large-v3-turbo, small, base … (default: large-v3-turbo)",
+    )
     ap.add_argument("--language", default=None, help="e.g. en or de; detected when omitted")
     ap.add_argument("--fps", type=float, default=1.0, help="frames per second for video OCR (default: 1)")
 
@@ -47,16 +55,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--version", action="version", version=f"unsaid {__version__}")
     ap.add_argument("paths", nargs="+", type=Path, help="files or folders")
-    ap.add_argument("--out", type=Path, default=Path("unsaid-results"),
-                    help="output folder (default: ./unsaid-results)")
+    ap.add_argument(
+        "--out", type=Path, default=Path("unsaid-results"), help="output folder (default: ./unsaid-results)"
+    )
     add_model_args(ap)
     ap.add_argument("--no-transcript", action="store_true", help="skip speech recognition")
     ap.add_argument("--no-ocr", action="store_true", help="skip text recognition")
     ap.add_argument("--force", action="store_true", help="ignore the cache and recompute")
     a = ap.parse_args(argv)
 
-    kw = dict(model=a.model, language=a.language, fps=a.fps,
-              transcribe=not a.no_transcript, ocr=not a.no_ocr, force=a.force)
+    kw = dict(
+        model=a.model, language=a.language, fps=a.fps, transcribe=not a.no_transcript, ocr=not a.no_ocr, force=a.force
+    )
     targets = [t for p in a.paths for t in find_media(p)]
     if not targets:
         print("No images or videos found.", file=sys.stderr)
@@ -73,8 +83,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"    skipped: {ex}", file=sys.stderr)
             continue
         write_result(a.out, target, r)
-        print(f"    {len(r.segments)} speech segments, {len(r.screen_texts)} screen texts, "
-              f"{len(r.only_on_screen)} only on screen ({r.meta.get('seconds', 'cached')} s)", file=sys.stderr)
+        print(
+            f"    {len(r.segments)} speech segments, {len(r.screen_texts)} screen texts, "
+            f"{len(r.only_on_screen)} only on screen ({r.meta.get('seconds', 'cached')} s)",
+            file=sys.stderr,
+        )
     print(f"Done: {len(targets) - errors} processed, {errors} failed. Results in {a.out}/", file=sys.stderr)
     return 1 if errors and errors == len(targets) else 0
 

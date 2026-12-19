@@ -41,7 +41,7 @@ def read_image(img: np.ndarray | str, min_score: float = 0.6) -> list[Line]:
         return []
     lines = [
         Line(t.strip(), float(s), [[float(x) - _PAD, float(y) - _PAD] for x, y in b])
-        for t, s, b in zip(r.txts, r.scores, r.boxes.tolist())
+        for t, s, b in zip(r.txts, r.scores, r.boxes.tolist(), strict=True)
         if s >= min_score and t.strip()
     ]
     return reading_order(lines)
@@ -63,12 +63,15 @@ def load_image(path: str) -> np.ndarray:
     data = np.fromfile(path, dtype=np.uint8)
     img = cv2.imdecode(data, cv2.IMREAD_COLOR)
     if img is None:
-        # webp/heic without OpenCV support: try Pillow
+        # HEIC (iPhone photos) and other formats OpenCV cannot decode: try Pillow
         try:
             from PIL import Image
+            from pillow_heif import register_heif_opener
+
+            register_heif_opener()
 
             img = cv2.cvtColor(np.array(Image.open(path).convert("RGB")), cv2.COLOR_RGB2BGR)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ValueError(f"Cannot read image: {path}") from e
     return img
 

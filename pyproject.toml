@@ -19,6 +19,9 @@ dependencies = [
     "opencv-python-headless>=4.9",
     "faster-whisper>=1.1",
     "rapidfuzz>=3.6",
+    # HEIC photos from iPhones; OpenCV cannot decode them
+    "pillow>=10",
+    "pillow-heif>=0.18",
     # faster-whisper 1.2 calls av.open(metadata_errors=...), which PyAV 19 removed
     "av>=12,<19",
     # downloads links in the queue (TikTok, YouTube, …)
@@ -41,8 +44,22 @@ unsaid-queue = "unsaid.jobs:main"
 unsaid-web = "unsaid.web:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pillow>=10", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.8"]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "BLE", "PTH"]
+ignore = [
+    "B008",    # FastAPI declares parameters with File(...) by design
+    "RUF001",  # en dashes and "×" are intended in user-facing text
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

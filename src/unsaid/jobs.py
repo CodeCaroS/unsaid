@@ -23,11 +23,13 @@ import argparse
 import json
 import os
 import re
+import signal
 import sqlite3
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 from urllib.parse import urlsplit
 
 from .net import UnsafeURL, check_url, open_url
@@ -64,7 +66,9 @@ class Queue:
     def __init__(self, db: Path | None = None):
         self.db = db or home() / "queue.db"
         self.db.parent.mkdir(parents=True, exist_ok=True)
-        self.con = sqlite3.connect(self.db, timeout=30, isolation_level=None)
+        # check_same_thread=False: the web UI may open and use a connection on different worker threads,
+        # but never from two threads at once
+        self.con = sqlite3.connect(self.db, timeout=30, isolation_level=None, check_same_thread=False)
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute(
             """CREATE TABLE IF NOT EXISTS jobs (
@@ -74,11 +78,19 @@ class Queue:
                 state TEXT NOT NULL DEFAULT 'pending',
                 attempts INTEGER NOT NULL DEFAULT 0,
                 media TEXT, result TEXT, error TEXT,
+                position REAL NOT NULL,           -- processing order; a retried job moves to the end
                 created REAL NOT NULL, updated REAL NOT NULL)"""
         )
+        self.con.execute("CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (state, position)")
 
     def close(self) -> None:
         self.con.close()
+
+    def __enter__(self) -> Queue:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     # ------------------------------------------------------------ fill and read
 
@@ -91,11 +103,12 @@ class Queue:
                 x = str(Path(x).expanduser().resolve())
             now = time.time()
             cur = self.con.execute(
-                "INSERT OR IGNORE INTO jobs (input, created, updated) VALUES (?, ?, ?)", (x, now, now))
+                "INSERT OR IGNORE INTO jobs (input, position, created, updated) VALUES (?, ?, ?, ?)", (x, now, now, now)
+            )
             new += cur.rowcount
         return new, len(given) - new
 
-    _COLS = "id, input, state, attempts, media, result, error"
+    _COLS: ClassVar[str] = "id, input, state, attempts, media, result, error"
 
     def jobs(self, state: str | None = None) -> list[Job]:
         sql, args = f"SELECT {self._COLS} FROM jobs", ()
@@ -119,19 +132,21 @@ class Queue:
         """Takes the next pending job and marks it running (safe with several workers)."""
         self.con.execute("BEGIN IMMEDIATE")
         try:
-            r = self.con.execute("SELECT id FROM jobs WHERE state = 'pending' ORDER BY id LIMIT 1").fetchone()
+            r = self.con.execute("SELECT id FROM jobs WHERE state = 'pending' ORDER BY position, id LIMIT 1").fetchone()
             if not r:
                 self.con.execute("COMMIT")
                 return None
-            self.con.execute("UPDATE jobs SET state = 'running', attempts = attempts + 1, updated = ? WHERE id = ?",
-                             (time.time(), r[0]))
+            self.con.execute(
+                "UPDATE jobs SET state = 'running', attempts = attempts + 1, updated = ? WHERE id = ?",
+                (time.time(), r[0]),
+            )
             self.con.execute("COMMIT")
         except BaseException:
             self.con.execute("ROLLBACK")
             raise
         return self.get(r[0])
 
-    _FIELDS = {"state", "attempts", "media", "result", "error", "key"}
+    _FIELDS: ClassVar[set[str]] = {"state", "attempts", "media", "result", "error", "key"}
 
     def update(self, i: int, **fields) -> None:
         if unknown := set(fields) - self._FIELDS:
@@ -150,19 +165,21 @@ class Queue:
 
     def recover(self) -> int:
         """Reopens jobs left running by an interrupted worker."""
-        return self.con.execute("UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0) "
-                                "WHERE state = 'running'").rowcount
+        return self.con.execute(
+            "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0) WHERE state = 'running'"
+        ).rowcount
 
     def remove(self, i: int) -> bool:
         """Deletes a job that is not running. Result files stay where they are."""
         return self.con.execute("DELETE FROM jobs WHERE id = ? AND state != 'running'", (i,)).rowcount == 1
 
     def retry(self) -> int:
-        return self.con.execute("UPDATE jobs SET state = 'pending', attempts = 0, error = NULL "
-                                "WHERE state = 'failed'").rowcount
+        return self.con.execute(
+            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL WHERE state = 'failed'"
+        ).rowcount
 
     def move_to_end(self, i: int) -> None:
-        self.con.execute("UPDATE jobs SET id = (SELECT MAX(id) + 1 FROM jobs) WHERE id = ?", (i,))
+        self.con.execute("UPDATE jobs SET position = ? WHERE id = ?", (time.time(), i))
 
 
 # ---------------------------------------------------------------- downloading
@@ -198,8 +215,10 @@ def _ytdlp_options(target: Path, **extra) -> dict:
 
     opts = {
         "outtmpl": str(target / "%(id)s.%(ext)s"),
-        "quiet": True, "no_warnings": True, "noprogress": True,
-        "noplaylist": True,              # a video link inside a playlist means just that video
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,  # a video link inside a playlist means just that video
         "max_filesize": max_mb * 1024 * 1024,
         "match_filter": too_long,
         "restrictfilenames": True,
@@ -228,7 +247,9 @@ def download(url: str, target: Path) -> tuple[Path, str]:
         except yt_dlp.utils.DownloadError as ex:
             if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
                 raise
-            raise UnsafeURL("no supported video at this link (set UNSAID_ALLOW_GENERIC=1 for direct media links)") from ex
+            raise UnsafeURL(
+                "no supported video at this link (set UNSAID_ALLOW_GENERIC=1 to allow direct media links)"
+            ) from ex
         if info.get("_type") in ("playlist", "multi_video"):
             raise UnsafeURL("playlists and channels are not processed; add the single video links instead")
         info = ydl.process_ie_result(info, download=True)
@@ -271,10 +292,19 @@ def _download_photos(url: str, tid: str, target: Path) -> Path:
                 last = ex
         else:
             raise RuntimeError(f"image {n} could not be downloaded: {last}")
-    (folder / f"{tid}.info.json").write_text(json.dumps({
-        "id": tid, "webpage_url": url.split("?")[0], "uploader": item.get("author", {}).get("uniqueId"),
-        "description": item.get("desc"),
-    }, ensure_ascii=False, indent=2), "utf-8")
+    (folder / f"{tid}.info.json").write_text(
+        json.dumps(
+            {
+                "id": tid,
+                "webpage_url": url.split("?")[0],
+                "uploader": item.get("author", {}).get("uniqueId"),
+                "description": item.get("desc"),
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        "utf-8",
+    )
     try:  # the sound of photo posts is often just music; without it, OCR is enough
         import yt_dlp
 
@@ -308,16 +338,25 @@ def title(j: Job) -> str:
     return ""
 
 
-_HEADINGS = (("running", "Running"), ("failed", "Failed"), ("pending", "Waiting"),
-             ("done", "Done"), ("duplicate", "Duplicates"))
+_HEADINGS = (
+    ("running", "Running"),
+    ("failed", "Failed"),
+    ("pending", "Waiting"),
+    ("done", "Done"),
+    ("duplicate", "Duplicates"),
+)
 
 
 def status_markdown(q: Queue, name: str = "Queue") -> str:
     z = q.counts()
     total = sum(z.values())
-    md = [f"## {name}", "",
-          f"{z['done']} of {total} done, {z['running']} running, {z['pending']} waiting, "
-          f"{z['failed']} failed, {z['duplicate']} duplicates.", ""]
+    md = [
+        f"## {name}",
+        "",
+        f"{z['done']} of {total} done, {z['running']} running, {z['pending']} waiting, "
+        f"{z['failed']} failed, {z['duplicate']} duplicates.",
+        "",
+    ]
 
     def line(j: Job, with_result: bool = False) -> str:
         t = title(j)
@@ -365,8 +404,7 @@ def _description(source: Path) -> str | None:
     return None
 
 
-def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0,
-         status_file: Path | None = None, **kw) -> int:
+def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_file: Path | None = None, **kw) -> int:
     """Processes pending jobs. Returns the number finished."""
     from .cli import write_result
     from .core import read
@@ -424,6 +462,10 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0,
                 q.move_to_end(j.id)  # so a broken link does not block the others
 
 
+def _stop(_signum, _frame) -> None:
+    raise KeyboardInterrupt
+
+
 def main(argv: list[str] | None = None) -> int:
     from .cli import add_model_args
 
@@ -464,8 +506,13 @@ def main(argv: list[str] | None = None) -> int:
         for x in q.jobs("running"):
             print(f"  running [{x.id}] {x.input}")
     elif a.command == "run":
-        n = work(q, a.out, watch=a.watch, status_file=a.status_file,
-                 model=a.model, language=a.language, fps=a.fps)
+        # docker stop sends SIGTERM: finish like Ctrl+C, so the current job goes back to pending
+        signal.signal(signal.SIGTERM, _stop)
+        try:
+            n = work(q, a.out, watch=a.watch, status_file=a.status_file, model=a.model, language=a.language, fps=a.fps)
+        except KeyboardInterrupt:
+            print("stopped; the current job will be picked up again on the next run", file=sys.stderr)
+            return 130
         if a.status_file:
             write_status(q, a.status_file)
         print(f"{n} done. {q.counts()}")

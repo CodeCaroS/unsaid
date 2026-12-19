@@ -54,7 +54,7 @@ class Result:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Result":
+    def from_dict(cls, d: dict) -> Result:
         d = dict(d)
         d["screen_texts"] = [ScreenText(**s) for s in d["screen_texts"]]
         return cls(**d)
@@ -112,7 +112,7 @@ def read(path: str | os.PathLike, **kw) -> Result:
         files = [p]
 
     sha = _hash(files)
-    cache_file = cache_dir() / f"{sha[:20]}-{hashlib.sha1(s.key().encode()).hexdigest()[:8]}.json"
+    cache_file = cache_dir() / f"{sha[:20]}-{hashlib.sha256(s.key().encode()).hexdigest()[:8]}.json"
     if s.cache and not s.force and cache_file.exists():
         r = Result.from_dict(json.loads(cache_file.read_text("utf-8")))
         r.source = str(p)
@@ -201,8 +201,9 @@ def _slides(p: Path, images: list[Path], audio: Path | None, sha: str, s: Settin
             img = load_image(str(img_path))
             h = img.shape[0]
             for line in read_image(img):
-                screen.append(_screen(line.text, None, None, round(line.score, 3), round(line.y / h, 3),
-                                      img_path.name, segs))
+                screen.append(
+                    _screen(line.text, None, None, round(line.score, 3), round(line.y / h, 3), img_path.name, segs)
+                )
     r = _build(p, sha, kind, None, language, segs, screen)
     if error:
         r.meta["transcript_error"] = error
@@ -238,10 +239,7 @@ def spoken_similarity(text: str, segs: list[dict], start: float | None, end: flo
     for slides across the whole transcript."""
     if not segs:
         return 0
-    if start is None:
-        window = segs
-    else:
-        window = [x for x in segs if x["end"] >= start - 2 and x["start"] <= end + 2]
+    window = segs if start is None else [x for x in segs if x["end"] >= start - 2 and x["start"] <= end + 2]
     said = _norm(" ".join(x["text"] for x in window))
     n = _norm(text)
     if not said or not n:
@@ -324,7 +322,7 @@ def _hash(files: list[Path]) -> str:
     h = hashlib.sha256()
     for f in files:
         h.update(f.name.encode() if len(files) > 1 else b"")
-        with open(f, "rb") as fh:
+        with f.open("rb") as fh:
             for block in iter(lambda: fh.read(1 << 20), b""):
                 h.update(block)
     return h.hexdigest()

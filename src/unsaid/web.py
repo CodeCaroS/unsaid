@@ -23,10 +23,11 @@ import shutil
 import tempfile
 import time
 import zipfile
+from collections.abc import Iterator
 from importlib import resources
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -83,6 +84,22 @@ def _display(entry: str) -> str:
     return p.name
 
 
+def _delete_job_files(j: Job) -> None:
+    """Removes what unsaid itself stored for a job: its upload and its download. Results stay."""
+    uploads, media = upload_dir().resolve(), (home() / "media" / str(j.id)).resolve()
+    own = Path(j.input).resolve() if not j.input.startswith(("http://", "https://")) else None
+    for p in (own, media):
+        if p is None or not p.exists():
+            continue
+        if p == media or p.is_relative_to(uploads):
+            if p.is_dir():
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                p.unlink(missing_ok=True)
+    if own and own.parent != uploads and own.parent.is_relative_to(uploads) and not any(own.parent.iterdir()):
+        own.parent.rmdir()  # the upload folder is empty now
+
+
 def _result_file(j: Job, ext: str) -> Path:
     if not j.result:
         raise HTTPException(404, "No result yet")
@@ -93,8 +110,9 @@ def _result_file(j: Job, ext: str) -> Path:
 
 
 def _escape(s: str) -> str:
-    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-             .replace('"', "&quot;").replace("'", "&#39;"))
+    return (
+        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+    )
 
 
 _LINK_RE = re.compile(r"(https?://[^\s<>&]+)")
@@ -147,8 +165,10 @@ class Links(BaseModel):
 # ---------------------------------------------------------------- protection
 
 SECURITY_HEADERS = {
-    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-                                "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"),
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+        "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
@@ -194,14 +214,18 @@ def app() -> FastAPI:
             return JSONResponse({"detail": "Unknown host. Set UNSAID_WEB_HOSTS to allow it."}, status_code=421)
         # 2. Optional password
         if password and not _check_auth(request, password):
-            return Response("Password required", status_code=401,
-                            headers={"WWW-Authenticate": 'Basic realm="unsaid", charset="UTF-8"'})
+            return Response(
+                "Password required",
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="unsaid", charset="UTF-8"'},
+            )
         # 3. Changes only from this page: other websites cannot send the custom header without CORS,
         #    and unsaid never answers CORS requests
         if request.method not in ("GET", "HEAD"):
             origin = request.headers.get("origin")
             if request.headers.get("x-unsaid") != "1" or (
-                    origin and _host_only(origin.split("://", 1)[-1]) != _host_only(request.headers.get("host", ""))):
+                origin and _host_only(origin.split("://", 1)[-1]) != _host_only(request.headers.get("host", ""))
+            ):
                 return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
         response = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
@@ -210,11 +234,12 @@ def app() -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    def queue() -> Queue:
-        return Queue()  # one connection per request; SQLite connections don't like being shared across threads
+    def queue() -> Iterator[Queue]:
+        with Queue() as q:  # one connection per request, closed afterwards
+            yield q
 
-    def job(i: int) -> Job:
-        j = queue().get(i)
+    def job(i: int, q: Queue = Depends(queue)) -> Job:
+        j = q.get(i)
         if j is None:
             raise HTTPException(404, "Job not found")
         return j
@@ -236,31 +261,43 @@ def app() -> FastAPI:
         return Response(_asset("logo.svg"), media_type="image/svg+xml")
 
     @api.get("/api/status")
-    def status():
-        q = queue()
-        items = [{"id": j.id, "input": _display(j.input),
-                  "state": j.state, "attempts": j.attempts, "error": j.error, "title": _cached_title(j),
-                  "has_result": bool(j.result)}
-                 for j in q.jobs()]
+    def status(q: Queue = Depends(queue)):
+        items = [
+            {
+                "id": j.id,
+                "input": _display(j.input),
+                "state": j.state,
+                "attempts": j.attempts,
+                "error": j.error,
+                "title": _cached_title(j),
+                "has_result": bool(j.result),
+            }
+            for j in q.jobs()
+        ]
         return {"counts": q.counts(), "jobs": items, "version": __version__}
 
     @api.post("/api/links")
-    def add_links(body: Links):
+    def add_links(body: Links, q: Queue = Depends(queue)):
         found = links_in_text(body.text)
         if not found:
             raise HTTPException(400, "No links found in the text")
         if len(found) > MAX_LINKS:
             raise HTTPException(413, f"At most {MAX_LINKS} links at once")
-        new, old = queue().add(found)
+        new, old = q.add(found)
         return {"new": new, "already_queued": old}
 
     @api.post("/api/files")
-    async def upload(files: list[UploadFile] = File(...), as_slides: bool = False):
+    async def upload(files: list[UploadFile] = File(...), as_slides: bool = False, q: Queue = Depends(queue)):
         if len(files) > MAX_FILES:
             raise HTTPException(413, f"At most {MAX_FILES} files at once")
-        for f in files:
-            if Path(_safe_name(f.filename or "")).suffix.lower() not in ALLOWED_TYPES:
+        suffixes = [Path(_safe_name(f.filename or "")).suffix.lower() for f in files]
+        for f, ext in zip(files, suffixes, strict=True):
+            if ext not in ALLOWED_TYPES:
                 raise HTTPException(415, f"{_safe_name(f.filename or '')}: only images, videos or audio")
+        if as_slides and (any(e in VIDEO for e in suffixes) or not any(e in IMAGE for e in suffixes)):
+            raise HTTPException(400, "A slide set is images plus at most one audio file, without videos")
+        if as_slides and sum(e in AUDIO for e in suffixes) > 1:
+            raise HTTPException(400, "A slide set can have only one audio file")
         folder = upload_dir() / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
         folder.mkdir(parents=True)
         saved: list[Path] = []
@@ -285,52 +322,52 @@ def app() -> FastAPI:
             raise
         # Several images (plus sound) as one set: the folder is then the job
         entries = [str(folder)] if as_slides else [str(p) for p in saved]
-        new, old = queue().add(entries)
+        new, old = q.add(entries)
         return {"new": new, "already_queued": old}
 
     @api.post("/api/retry")
-    def retry():
-        return {"reopened": queue().retry()}
+    def retry(q: Queue = Depends(queue)):
+        return {"reopened": q.retry()}
 
     @api.delete("/api/jobs/{i:int}")
-    def remove(i: int):
-        if not queue().remove(i):
+    def remove(i: int, q: Queue = Depends(queue)):
+        j = q.get(i)
+        if j is None or not q.remove(i):
             raise HTTPException(409, "Running right now or does not exist")
+        _delete_job_files(j)
         return {"ok": True}
 
     @api.get("/results/{i:int}", response_class=HTMLResponse)
-    def result(i: int):
-        j = job(i)
+    def result(j: Job = Depends(job)):
         md = _result_file(j, ".md").read_text("utf-8")
         page = _asset("result.html")
         return page.replace("__ID__", str(j.id)).replace("__MD__", render_markdown(md))
 
     @api.get("/results/{i:int}.md")
-    def result_md(i: int):
-        p = _result_file(job(i), ".md")
+    def result_md(j: Job = Depends(job)):
+        p = _result_file(j, ".md")
         return FileResponse(p, media_type="text/markdown; charset=utf-8", filename=p.name)
 
     @api.get("/results/{i:int}.json")
-    def result_json(i: int):
-        p = _result_file(job(i), ".json")
+    def result_json(j: Job = Depends(job)):
+        p = _result_file(j, ".json")
         return FileResponse(p, media_type="application/json", filename=p.name)
 
     @api.get("/export.zip")
     def export():
-        tmp = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
-        tmp.close()
+        fd, tmp = tempfile.mkstemp(suffix=".zip")
+        os.close(fd)
         root = output_dir()
-        with zipfile.ZipFile(tmp.name, "w", zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
             for p in sorted(root.iterdir()):
                 if p.is_file() and not p.is_symlink() and p.suffix in {".md", ".json", ".jsonl"}:
                     z.write(p, p.name)
         name = f"unsaid-results-{time.strftime('%Y-%m-%d')}.zip"
-        return FileResponse(tmp.name, media_type="application/zip", filename=name,
-                            background=BackgroundTask(os.unlink, tmp.name))
+        return FileResponse(tmp, media_type="application/zip", filename=name, background=BackgroundTask(os.unlink, tmp))
 
     @api.get("/health")
-    def health():
-        queue().counts()
+    def health(q: Queue = Depends(queue)):
+        q.counts()
         return {"ok": True, "states": list(STATES)}
 
     return api

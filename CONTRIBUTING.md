@@ -9,6 +9,7 @@ git clone https://github.com/CodeCaroS/unsaid.git
 cd unsaid
 uv sync --extra web
 uv run pytest
+uv run ruff check src tests && uv run ruff format src tests
 ```
 
 The tests need `ffmpeg` and the DejaVu fonts for the end-to-end video test. Without them that test is
@@ -17,6 +18,7 @@ skipped. No test downloads a Whisper model or touches the network.
 ## Guidelines
 
 - Keep pull requests small and focused, and add a test for every behaviour change.
+- Code is formatted and linted with ruff (configured in `pyproject.toml`); CI checks both.
 - Everything should keep working offline once the models are downloaded. Results never leave the machine.
 - Anything that fetches from the network goes through `unsaid.net` so the host checks apply.
 - Anything the web UI shows that comes from a file, caption or link is escaped or set with `textContent`.

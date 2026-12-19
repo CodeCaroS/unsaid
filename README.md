@@ -83,6 +83,8 @@ Copy `.env.example` to `.env`, change what you need, and run `docker compose up 
 | `UNSAID_ALLOWED_HOSTS` | empty | only download from these sites, e.g. `tiktok.com,youtube.com,youtu.be` |
 | `UNSAID_MAX_DOWNLOAD_MB` | `500` | largest file that is downloaded |
 | `UNSAID_MAX_DURATION` | `3600` | longest video in seconds |
+| `UNSAID_ALLOW_GENERIC` | `0` | `1` also downloads direct media links from sites yt-dlp has no extractor for |
+| `UNSAID_ALLOW_PRIVATE` | `0` | `1` allows links into your own network, e.g. a NAS (only if you trust everyone who can add links) |
 | `UNSAID_BIND` | `127.0.0.1` | network address the UI is published on, see below |
 | `UNSAID_WEB_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the UI answers to |
 
@@ -100,6 +102,18 @@ unsaid is built to run on a personal computer and to handle links it did not cho
 To use the UI from other devices on your network, set `UNSAID_PASSWORD` first, then `UNSAID_BIND=0.0.0.0` and add the computer's name or IP address to `UNSAID_WEB_HOSTS`. The password travels unencrypted, so for anything beyond your home network put a reverse proxy with HTTPS in front.
 
 How to report a vulnerability is described in [SECURITY.md](SECURITY.md).
+
+## Troubleshooting
+
+| Problem | What helps |
+|---|---|
+| `port is already allocated` | Another program uses port 8080. Set `UNSAID_PORT=8090` in `.env` and open <http://localhost:8090>. |
+| The page says "Unknown host" | You opened it under a different name than `localhost`. Use <http://localhost:8080> or add the name to `UNSAID_WEB_HOSTS`. |
+| Links fail with an extractor or HTTP error | The site changed. Update yt-dlp: `docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d`, then press *Retry failed*. |
+| "Refused: … private or local address" | Intended: links into your own network are blocked. Set `UNSAID_ALLOW_PRIVATE=1` only if you trust everyone who can add links. |
+| The worker restarts or stops mid-video | It ran out of memory. Give Docker more memory, or use `UNSAID_MODEL=small`. |
+| Videos without speech show "No transcript" | Expected. Without an audio track only the screen text is read. |
+| Results are missing in `./results` on Linux | The folder must belong to user 10001: `sudo chown 10001 results`. |
 
 ## Without Docker
 
