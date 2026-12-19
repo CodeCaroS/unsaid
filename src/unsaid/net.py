@@ -4,6 +4,11 @@ Links come from users (or from text they paste), so a link must never make unsai
 machine it runs on or to the local network: no localhost, no private ranges, no cloud metadata
 endpoints. Every hop of a redirect is checked again.
 
+Checking a URL before a download is not enough on its own: yt-dlp makes its own requests (API calls,
+media URLs taken from page data, redirects) and resolves host names again. So while a download runs,
+`guarded()` also checks every outgoing connection at the socket level, with the address actually
+being connected to. A configured HTTP(S) proxy stays reachable.
+
 Settings (environment variables):
     UNSAID_ALLOWED_HOSTS     comma-separated domains; when set, only these (and their subdomains) are fetched
     UNSAID_ALLOW_PRIVATE     "1" allows private and local addresses (only for trusted setups)
@@ -11,10 +16,13 @@ Settings (environment variables):
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import socket
+import sys
 import urllib.request
+from collections.abc import Iterator
 from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
@@ -89,3 +97,67 @@ def open_url(url: str, method: str = "GET", timeout: float = 30, max_bytes: int 
         if max_bytes and len(data) > max_bytes:
             raise UnsafeURL(f"response larger than {max_bytes // (1024 * 1024)} MB")
         return r.geturl(), data
+
+
+# ---------------------------------------------------------------- connection guard
+
+_guard_depth = 0
+_hook_installed = False
+_blocked: list[str] = []
+
+
+def _proxy_ips() -> set[str]:
+    ips: set[str] = set()
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        host = urlsplit(os.environ.get(name, "")).hostname
+        if not host:
+            continue
+        try:
+            ips |= {i[4][0] for i in socket.getaddrinfo(host, None)}
+        except OSError:
+            continue
+    return ips
+
+
+def _audit(event: str, args: tuple) -> None:
+    if event != "socket.connect" or _guard_depth == 0:
+        return
+    address = args[1]
+    if not (isinstance(address, tuple) and address and isinstance(address[0], str)):
+        return  # Unix sockets and the like
+    ip = address[0]
+    try:
+        public = _public(ip)
+    except ValueError:
+        return  # not an IP address
+    if public or ip in _proxy_ips():
+        return
+    _blocked.append(ip)
+    raise UnsafeURL(f"a connection to the private or local address {ip} was refused")
+
+
+@contextlib.contextmanager
+def guarded() -> Iterator[None]:
+    """Refuses every connection to a private or local address inside this block, whoever opens it.
+
+    Raises UnsafeURL at the end if a connection was refused, even when the caller (yt-dlp) wrapped
+    the original error into its own exception."""
+    global _guard_depth, _hook_installed
+    if os.environ.get("UNSAID_ALLOW_PRIVATE") == "1":
+        yield
+        return
+    if not _hook_installed:
+        sys.addaudithook(_audit)  # audit hooks cannot be removed, so it stays idle outside guarded()
+        _hook_installed = True
+    _blocked.clear()
+    _guard_depth += 1
+    try:
+        yield
+    except UnsafeURL:
+        raise
+    except Exception as ex:
+        if _blocked:
+            raise UnsafeURL(f"a connection to the private or local address {_blocked[0]} was refused") from ex
+        raise
+    finally:
+        _guard_depth -= 1

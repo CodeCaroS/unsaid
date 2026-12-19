@@ -72,3 +72,39 @@ def test_redirect_to_private_is_refused(monkeypatch):
     handler = net._CheckedRedirects()
     with pytest.raises(UnsafeURL):
         handler.redirect_request(None, None, 302, "Found", {}, "http://internal/")
+
+
+def test_guard_refuses_local_connections_from_any_library():
+    # what yt-dlp does internally: open its own socket to whatever address it was given
+    with pytest.raises(UnsafeURL), net.guarded():
+        socket.create_connection(("127.0.0.1", 9), timeout=1)
+
+
+def test_guard_turns_wrapped_errors_into_unsafe_url():
+    def library_call():
+        try:
+            socket.create_connection(("10.0.0.1", 80), timeout=1)
+        except Exception as ex:
+            raise RuntimeError("download failed") from ex  # yt-dlp wraps errors like this
+
+    with pytest.raises(UnsafeURL), net.guarded():
+        library_call()
+
+
+def test_guard_is_idle_outside_and_with_opt_in(monkeypatch):
+    with net.guarded():
+        pass
+    with pytest.raises(OSError) as e:  # nothing listens on port 9, but the guard does not interfere
+        socket.create_connection(("127.0.0.1", 9), timeout=1)
+    assert not isinstance(e.value, UnsafeURL)
+    monkeypatch.setenv("UNSAID_ALLOW_PRIVATE", "1")
+    with pytest.raises(OSError) as e, net.guarded():
+        socket.create_connection(("127.0.0.1", 9), timeout=1)
+    assert not isinstance(e.value, UnsafeURL)
+
+
+def test_guard_lets_the_configured_proxy_through(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:3128")
+    with pytest.raises(OSError) as e, net.guarded():
+        socket.create_connection(("127.0.0.1", 9), timeout=1)
+    assert not isinstance(e.value, UnsafeURL)

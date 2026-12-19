@@ -41,3 +41,17 @@ def test_heic_is_readable(text_image, tmp_path):
     heic = tmp_path / "photo.heic"
     Image.open(text_image).save(heic)
     assert load_image(str(heic)).shape[:2] == (1280, 720)
+
+
+def test_rerun_keeps_one_index_line(tmp_path):
+    import json
+
+    from unsaid.cli import write_result
+    from unsaid.core import Result
+
+    (tmp_path / "a.png").write_bytes(b"x")
+    r = Result("unsaid/1", "a.png", "ab" * 32, "image", None, None, "", [], [], [], [], {})
+    for _ in range(3):
+        write_result(tmp_path, tmp_path / "a.png", r)
+    lines = (tmp_path / "index.jsonl").read_text().splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["result"].startswith("a-")

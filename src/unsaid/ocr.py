@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -30,8 +31,8 @@ def _engine():
     return RapidOCR(params={"Global.log_level": "error"})
 
 
-def read_image(img: np.ndarray | str, min_score: float = 0.6) -> list[Line]:
-    """OCR on one image (BGR array or path). Lines in reading order."""
+def read_image(img: np.ndarray | str, min_score: float = 0.6, merge: bool = True) -> list[Line]:
+    """OCR on one image (BGR array or path). Lines in reading order, wrapped lines joined unless merge=False."""
     if isinstance(img, str):
         img = load_image(img)
     # Pad the border: text that runs up to the edge otherwise loses its last letter
@@ -44,7 +45,8 @@ def read_image(img: np.ndarray | str, min_score: float = 0.6) -> list[Line]:
         for t, s, b in zip(r.txts, r.scores, r.boxes.tolist(), strict=True)
         if s >= min_score and t.strip()
     ]
-    return reading_order(lines)
+    lines = reading_order(lines)
+    return merge_wrapped(lines) if merge else lines
 
 
 _PAD = 24
@@ -82,3 +84,77 @@ def reading_order(lines: list[Line]) -> list[Line]:
         return lines
     height = np.median([abs(z.box[2][1] - z.box[0][1]) for z in lines]) or 20
     return sorted(lines, key=lambda z: (round(z.y / (height * 0.7)), z.x))
+
+
+# ---------------------------------------------------------------- wrapped lines
+
+# Words that do not end a caption line on their own: when a line stops on one of them, the text
+# continues below ("The 3 best tools for" / "students").
+_OPEN_END = {
+    "a", "an", "and", "the", "of", "for", "to", "in", "on", "with", "or", "your", "my", "is", "are", "at", "by",
+    "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "und", "oder", "für", "mit", "von", "zu",
+    "zum", "zur", "im", "auf", "am", "bei", "dein", "deine", "ist", "sind", "nicht", "wie", "was",
+}  # fmt: skip
+# Starts of a new item, never a continuation: "2.", "-", "•", "→", an emoji or a symbol
+_NEW_ITEM = re.compile(r"^(\d+[.):]|[-–•·*→>]|[^\w\s\"'(„“])")
+
+
+def _rect(line: Line) -> tuple[float, float, float, float]:
+    xs, ys = [p[0] for p in line.box], [p[1] for p in line.box]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _continues(upper: Line, lower: Line) -> bool:
+    """Is `lower` the rest of `upper`, wrapped onto the next line?"""
+    ux0, uy0, ux1, uy1 = _rect(upper)
+    lx0, ly0, lx1, ly1 = _rect(lower)
+    uh, lh = uy1 - uy0, ly1 - ly0
+    if uh <= 0 or lh <= 0 or not 0.7 <= lh / uh <= 1.4:
+        return False  # different font size: a heading and its text, not one line
+    if not -0.3 * uh <= ly0 - uy1 <= 0.8 * uh:
+        return False  # not directly below
+    width = max(ux1, lx1) - min(ux0, lx0)
+    aligned = (
+        abs(ux0 - lx0) < 0.08 * width  # left-aligned
+        or abs((ux0 + ux1) / 2 - (lx0 + lx1) / 2) < 0.08 * width  # centred, the usual caption style
+    )
+    if not aligned:
+        return False
+    head, tail = upper.text.rstrip(), lower.text.lstrip()
+    if not tail or _NEW_ITEM.match(tail):
+        return False
+    last_word = head.split()[-1].lower() if head.split() else ""
+    # A list stacks items with capitals; a wrapped sentence goes on in lower case or after an open word
+    return tail[0].islower() or head.endswith(("-", ",", "&", "+")) or last_word in _OPEN_END
+
+
+def _join(upper: str, lower: str) -> str:
+    upper, lower = upper.rstrip(), lower.lstrip()
+    if upper.endswith("-") and lower[:1].islower() and upper[-2:-1].isalpha():
+        return upper[:-1] + lower  # "Produktiv-" + "ität": a hyphenated word
+    if upper.endswith("-"):
+        return upper + lower  # "KI-" + "Tools"
+    return f"{upper} {lower}"
+
+
+def merge_wrapped(lines: list[Line]) -> list[Line]:
+    """Joins lines that are one caption wrapped over several lines. Expects reading order.
+
+    Stacked list items ("Notion" / "Canva") stay separate: a line only continues the one above when
+    it has the same size and alignment and reads as the rest of a sentence."""
+    merged: list[Line] = []
+    last: list[Line] = []  # the lowest physical line of each merged entry, to measure the next one against
+    for line in lines:
+        hit = next((i for i in range(len(merged) - 1, -1, -1) if _continues(last[i], line)), None)
+        if hit is None:
+            merged.append(line)
+            last.append(line)
+            continue
+        m = merged[hit]
+        x0, y0, x1, y1 = _rect(m)
+        lx0, ly0, lx1, ly1 = _rect(line)
+        x0, y0, x1, y1 = min(x0, lx0), min(y0, ly0), max(x1, lx1), max(y1, ly1)
+        box = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        merged[hit] = Line(_join(m.text, line.text), min(m.score, line.score), box)
+        last[hit] = line
+    return merged

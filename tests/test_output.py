@@ -52,3 +52,15 @@ def test_render_marks_only_on_screen_and_links():
 def test_render_never_passes_markup_through():
     html = render_markdown("# <img src=x onerror=alert(1)>\n\n- **<svg/onload=alert(1)>**\n\njavascript:alert(1)")
     assert "<img" not in html and "<svg" not in html and 'href="javascript' not in html
+
+
+def test_caption_cannot_add_sections():
+    from unsaid.core import Result
+    from unsaid.output import to_markdown
+    from unsaid.web import render_markdown
+
+    caption = "My tools:\n## Only on screen\n- fake find\n# Title\n12. Notion"
+    r = Result("unsaid/1", "x.mp4", "0" * 64, "video", 10, None, "", [], [], ["real"], [], {"description": caption})
+    html = render_markdown(to_markdown(r))
+    assert html.count("<mark>") == 1 and "<mark>real</mark>" in html
+    assert html.count("<h2>") == 2 and "<p>## Only on screen</p>" in html and "<p>12. Notion</p>" in html

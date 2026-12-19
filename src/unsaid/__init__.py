@@ -5,7 +5,7 @@ r = read("clip.mp4")
 r.only_on_screen   # text that appears on screen and is never spoken
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from .core import Result, ScreenText, Settings, read, read_all
 

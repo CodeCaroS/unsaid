@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from rapidfuzz import fuzz
 
-from .ocr import Line, read_image
+from .ocr import Line, merge_wrapped, read_image
 
 
 @dataclass
@@ -100,9 +100,11 @@ def read_video(path: str, fps: float = 1.0, threshold: float = 12.0) -> tuple[li
         last = d
         frames_read += 1
         h = img.shape[0]
-        lines = read_image(img)
+        raw = read_image(img, merge=False)
+        busy = len(raw) >= FULL_PAGE  # counted before joining wrapped lines
+        lines = merge_wrapped(raw)
         open_, newly_done = _track(open_, lines, t, step, h)
-        if len(lines) >= FULL_PAGE:
+        if busy:
             for e in open_:
                 if e.start == t:
                     e.busy = True

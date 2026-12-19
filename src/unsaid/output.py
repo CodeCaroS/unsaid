@@ -2,9 +2,25 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .core import Result
+
+# Lines that would start a heading, list item or quote. Captions and transcripts are someone
+# else's text: they must not be able to add a section or a highlighted "only on screen" item.
+_BLOCK_START = re.compile(r"^(\s*)(#{1,6}|[>*+-]|\d+(?=[.)]))(?=[\s.)]|$)")
+
+
+def plain(text: str) -> str:
+    """Free text for the Markdown output, with block markers at line starts escaped."""
+    return "\n".join(_BLOCK_START.sub(_escape_marker, line) for line in text.splitlines())
+
+
+def _escape_marker(m: re.Match) -> str:
+    indent, marker = m.group(1), m.group(2)
+    # "1." becomes "1\." (the digits stay readable), "#", "-", ">" get a leading backslash
+    return f"{indent}{marker}\\" if marker[0].isdigit() else f"{indent}\\{marker}"
 
 
 def _time(t: float | None) -> str:
@@ -27,7 +43,7 @@ def to_markdown(r: Result) -> str:
     if r.meta.get("transcript_error"):
         z += [f"> No transcript: {r.meta['transcript_error']}", ""]
     if r.meta.get("description"):
-        z += ["## Description", "", r.meta["description"], ""]
+        z += ["## Description", "", plain(r.meta["description"]), ""]
 
     if r.only_on_screen:
         z += ["## Only on screen", ""]
@@ -35,7 +51,7 @@ def to_markdown(r: Result) -> str:
         z.append("")
 
     if r.transcript:
-        z += ["## Spoken", "", r.transcript, ""]
+        z += ["## Spoken", "", plain(r.transcript), ""]
 
     handles = sorted({s.text for s in r.screen_texts if s.kind == "handle"})
     if handles:

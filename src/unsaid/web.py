@@ -115,6 +115,14 @@ def _escape(s: str) -> str:
     )
 
 
+_ESCAPED = re.compile(r"^(\s*)(?:\\(#{1,6}|[>*+-])|(\d+)\\([.)]))")
+
+
+def _unescape(line: str) -> str:
+    """Undoes output.plain(): the escaped marker at the start of a line is shown as written."""
+    return _ESCAPED.sub(lambda m: m.group(1) + (m.group(2) or f"{m.group(3)}{m.group(4)}"), line)
+
+
 _LINK_RE = re.compile(r"(https?://[^\s<>&]+)")
 
 
@@ -148,7 +156,7 @@ def render_markdown(md: str) -> str:
         elif line.startswith("> "):
             html.append(f'<p class="err">{_inline(line[2:])}</p>')
         elif line.strip():
-            html.append(f"<p>{_inline(line)}</p>")
+            html.append(f"<p>{_inline(_unescape(line))}</p>")
     if in_list:
         html.append("</ul>")
     return "\n".join(html)

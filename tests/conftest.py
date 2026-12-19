@@ -11,7 +11,9 @@ def isolated_dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("UNSAID_CACHE", str(tmp_path / "cache"))
     monkeypatch.setenv("UNSAID_OUTPUT", str(tmp_path / "out"))
-    for name in ("UNSAID_ALLOWED_HOSTS", "UNSAID_ALLOW_PRIVATE", "UNSAID_PASSWORD", "UNSAID_WEB_HOSTS"):
+    names = ("UNSAID_ALLOWED_HOSTS", "UNSAID_ALLOW_PRIVATE", "UNSAID_PASSWORD", "UNSAID_WEB_HOSTS", "UNSAID_KEEP_MEDIA")
+    proxies = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+    for name in names + proxies:
         monkeypatch.delenv(name, raising=False)
 
 
