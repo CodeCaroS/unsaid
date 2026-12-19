@@ -211,6 +211,14 @@ uv sync --extra web
 uv run pytest
 ```
 
+The web UI aims at WCAG 2.2 AA: a skip link, landmarks and one `h1` per page, names for every control, targets of at least 24 px, no sideways scrolling at 320 px, reduced motion and Windows high contrast respected. CI checks every page in all four looks with [axe-core](https://github.com/dequelabs/axe-core), plus keyboard, reflow and target size (`tests/a11y`):
+
+```bash
+uv run python tests/a11y/seed.py /tmp/a11y
+UNSAID_HOME=/tmp/a11y UNSAID_OUTPUT=/tmp/a11y/results uv run unsaid-web --port 8099 &
+cd tests/a11y && npm ci && npx playwright install chromium && node check.mjs http://127.0.0.1:8099
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## License

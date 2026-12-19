@@ -142,8 +142,9 @@ function row(j, group) {
 function progress(d) {
   const c = d.counts, work = c.done + c.pending + c.running + c.failed;
   const parts = ["running", "failed", "pending"].filter(s => c[s]).map(s => c[s] + " " + NAMES[s].toLowerCase());
-  $("counts").textContent = work ? c.done + " of " + work + " done" + (parts.length ? " · " + parts.join(" · ") : "")
+  const text = work ? c.done + " of " + work + " done" + (parts.length ? " · " + parts.join(" · ") : "")
     : "Nothing in the queue yet.";
+  if ($("counts").textContent !== text) $("counts").textContent = text;  // announced only when it changes
   $("eta").textContent = d.eta ? "· " + duration(d.eta) + " left" : "";
   const bar = $("bar");
   bar.hidden = !(c.pending || c.running);

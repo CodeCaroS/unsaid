@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Accessibility check for the unsaid web UI",
+  "type": "module",
+  "scripts": { "check": "node check.mjs" },
+  "devDependencies": { "axe-core": "4.14.1", "playwright": "1.63.0" }
+}

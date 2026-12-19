@@ -26,7 +26,7 @@ function draw() {
   if (!shown.length) list.append(el("p", jobs.length ? "Nothing matches." : "No finished results yet.", "quiet"));
   for (const j of shown) {
     const sec = el("section", undefined, "found");
-    const h = el("h3"); const a = el("a", j.title); a.href = "/results/" + j.id; h.append(a);
+    const h = el("h2"); const a = el("a", j.title); a.href = "/results/" + j.id; h.append(a);
     if (j.url && /^https?:\/\//i.test(j.url)) {
       const s = el("a", new URL(j.url).hostname.replace(/^www\./, ""), "src");
       s.href = j.url; s.target = "_blank"; s.rel = "noopener noreferrer"; h.append(s);
