@@ -154,7 +154,7 @@ def test_finds_in_status_and_found(client, tmp_path):
 
 
 def test_scripts_are_served_and_nothing_else(client):
-    for name in ("app", "found", "result", "theme"):
+    for name in ("app", "found", "library", "result", "theme"):
         r = client.get(f"/{name}.js")
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
     assert client.get("/web.js").status_code == 404
@@ -174,3 +174,38 @@ def test_status_estimates_time_left(client, tmp_path):
         q.remove(2)
         q.remove(3)
     assert client.get("/api/status").json()["eta"] is None  # nothing left to do
+
+
+def test_library_lists_finished_jobs_with_channel_tags_and_preview(client, tmp_path):
+    _done_job(tmp_path, ["Canva"], [{"text": "Canva", "kind": "text", "start": 1.0}])
+    res = tmp_path / "out" / "r1.json"
+    d = json.loads(res.read_text())
+    d.update(kind="video", duration=42.0)
+    d["meta"]["description"] = "Three tools #AI #ai #Productivity"
+    res.write_text(json.dumps(d))
+    item = client.get("/api/library").json()["items"][0]
+    assert item["channel"] == "a"  # from the @name in the link: older results have no saved channel
+    assert item["tags"] == ["ai", "productivity"] and item["kind"] == "video" and item["duration"] == 42.0
+    assert item["thumb"] is False and client.get("/results/1.jpg").status_code == 404
+    assert "Library" in client.get("/library").text and client.get("/library.js").status_code == 200
+
+
+def test_library_prefers_saved_channel_and_serves_preview(client, tmp_path):
+    _done_job(tmp_path, [], [])
+    res = tmp_path / "out" / "r1.json"
+    d = json.loads(res.read_text())
+    d["meta"]["channel"] = "realname"
+    res.write_text(json.dumps(d))
+    (tmp_path / "out" / "r1.jpg").write_bytes(b"\xff\xd8\xff")
+    item = client.get("/api/library").json()["items"][0]
+    assert item["channel"] == "realname" and item["thumb"] is True and item["finds"] == []
+    r = client.get("/results/1.jpg")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+
+
+def test_tags_and_channels():
+    from unsaid.web import channel_of, tags_in
+
+    assert tags_in("Tools #CSS, #css! #web-dev and a#notatag &#39; #x") == ["css", "web-dev", "x"]
+    assert channel_of({}, "https://www.youtube.com/watch?v=1") == "youtube.com"
+    assert channel_of({}, None) == "Own files"

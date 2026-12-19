@@ -38,6 +38,12 @@ It works on videos, single images and photo carousels (a folder of images with o
 
 In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. The page comes in two themes, *plain* and *blue*, each in light and dark; the switch is at the top right.
 
+The *Library* shows every finished video as a card in a grid: a preview picture, the channel, the caption and, first of all, what was only shown. Filter by channel, by one or more hashtags, by text, and hide what you have already marked as read. The filter is kept in the address, so a filtered view can be bookmarked.
+
+<p align="center">
+  <img src="docs/screenshots/ui-library.png" alt="The library: finished videos as cards, filtered by channel and hashtag" width="760">
+</p>
+
 <p align="center">
   <img src="docs/screenshots/ui-found.png" alt="Everything only shown: the marked lines of all videos, searchable" width="420">
   <img src="docs/screenshots/ui-queue-blue.png" alt="The queue in the blue theme" width="420">
@@ -178,7 +184,9 @@ for path, r in read_all("clips/"):   # generator, r is a Result or an Exception
 | `screen_texts[]` | `text`, `start`/`end` (video, seconds), `image` (slides), `y` (0 top, 1 bottom), `confidence`, `kind` (`text`, `handle`, `hashtag`, `link`), `spoken`, `match` (0–100), `busy` |
 | `only_on_screen[]` | screen texts that are not spoken, without @handles and duplicates |
 | `timeline[]` | `t`, `source` (`speech`/`screen`), `text`, sorted by time, burned-in subtitles removed |
-| `meta` | run time, model, `frames_read`, `transcript_error` if speech recognition failed, `url`, `description` |
+| `meta` | run time, model, `frames_read`, `transcript_error` if speech recognition failed, `url`, `description`, `channel` (who posted it) |
+
+Next to `NAME.json` and `NAME.md` the worker writes `NAME.jpg`, a small preview for the library (a frame at about 1 s, or the first image of a set).
 
 `busy` marks lines from text-heavy frames (screen recordings, screenshots). They, and anything shown for less than 2 s, are left out of `only_on_screen`, unless the video has no speech at all.
 

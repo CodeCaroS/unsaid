@@ -183,3 +183,11 @@ def test_keep_media(q, tmp_path, monkeypatch):
 )
 def test_tiktok_image_hosts(url, allowed):
     assert jobs._is_tiktok(url) is allowed
+
+
+def test_channel_from_download_info():
+    from unsaid.jobs import _channel
+
+    assert _channel({"uploader": "aniakubow", "uploader_id": "6812345678"}) == "aniakubow"  # TikTok
+    assert _channel({"uploader": "Fireship", "uploader_id": "@Fireship"}) == "Fireship"  # YouTube handle
+    assert _channel({"uploader_id": "123"}) is None and _channel({}) is None

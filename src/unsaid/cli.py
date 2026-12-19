@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .core import Result, find_media, read
+from .core import IMAGE, VIDEO, Result, find_media, read
 from .output import to_markdown
 
 
@@ -24,6 +24,7 @@ def write_result(out: Path, target: Path, r: Result, source_url: str | None = No
     name = _name(target, r)
     (out / f"{name}.json").write_text(json.dumps(r.to_dict(), ensure_ascii=False, indent=2), "utf-8")
     (out / f"{name}.md").write_text(to_markdown(r), "utf-8")
+    write_preview(target, out / f"{name}.jpg")
     line = {
         "source": str(target),
         "result": f"{name}.json",
@@ -35,6 +36,45 @@ def write_result(out: Path, target: Path, r: Result, source_url: str | None = No
         line["url"] = source_url
     _update_index(out / "index.jsonl", line)
     return name
+
+
+def write_preview(target: Path, file: Path, width: int = 360) -> bool:
+    """A small JPEG for the library grid: a video frame at about 1 s, or the first image of a set.
+
+    Best effort: a missing preview never fails the job."""
+    try:
+        import cv2
+        import numpy as np
+
+        img = None
+        if target.is_dir():
+            images = sorted(p for p in target.iterdir() if p.suffix.lower() in IMAGE)
+            target = images[0] if images else target
+        if target.is_file() and target.suffix.lower() in IMAGE:
+            # imdecode instead of imread: imread cannot open non-ASCII paths on Windows
+            img = cv2.imdecode(np.fromfile(str(target), dtype=np.uint8), cv2.IMREAD_COLOR)
+        elif target.is_file() and target.suffix.lower() in VIDEO:
+            cap = cv2.VideoCapture(str(target))
+            try:
+                cap.set(cv2.CAP_PROP_POS_MSEC, 1000)
+                ok, img = cap.read()
+                if not ok:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    ok, img = cap.read()
+                img = img if ok else None
+            finally:
+                cap.release()
+        if img is None or not img.size:
+            return False
+        h, w = img.shape[:2]
+        if w > width:
+            img = cv2.resize(img, (width, max(1, round(h * width / w))), interpolation=cv2.INTER_AREA)
+        ok, data = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if ok:
+            file.write_bytes(data.tobytes())
+        return bool(ok)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _update_index(index: Path, line: dict) -> None:
