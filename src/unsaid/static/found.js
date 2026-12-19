@@ -37,8 +37,8 @@ function draw() {
       const li = el("li"), b = el("button", f.text, "find " + f.kind);
       b.type = "button"; b.title = "Click to copy";
       b.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(f.text); $("msg").textContent = "Copied: " + f.text; }
-        catch { $("msg").textContent = "The browser did not allow copying"; }
+        try { await navigator.clipboard.writeText(f.text); unsaidToast("Copied: " + f.text); }
+        catch { unsaidToast("The browser did not allow copying", "error"); }
       });
       li.append(el("span", time(f.t), "t"), b); ul.append(li);
     });
@@ -51,8 +51,8 @@ document.querySelectorAll("input[name=kind]").forEach(r => r.addEventListener("c
 $("copy").addEventListener("click", async () => {
   const text = visible().map(j => j.title + (j.url ? "\n" + j.url : "") + "\n" + j.finds.map(f => "- " + f.text).join("\n"))
     .join("\n\n");
-  try { await navigator.clipboard.writeText(text); $("msg").textContent = "Copied"; }
-  catch { $("msg").textContent = "The browser did not allow copying"; }
+  try { await navigator.clipboard.writeText(text); unsaidToast("Copied " + visible().length + " videos as text"); }
+  catch { unsaidToast("The browser did not allow copying", "error"); }
 });
 
 fetch("/api/found").then(r => r.json()).then(d => { jobs = d.jobs; draw(); })

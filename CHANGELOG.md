@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- All pages (#14): a switch for *Light*, *Dark* or *Auto* next to the *Plain*/*Blue* colours, the same on every page and remembered. "Copied" shows as a toast at the bottom edge, so it is seen after scrolling. The queue keeps the newest 5 finished videos and points to the Library. The result page has the same header as the other pages, the title before the timeline, and times next to *Only on screen*. Timeline blocks have an edge for 3:1 contrast. *Everything only shown*: labelled kind filter, video titles stay in view while scrolling. Fixed: finds that are links had lost their highlight in the queue and on *Everything only shown*.
 - New *Library* (`/library`, #12): every finished video as a card in a grid, with preview picture, channel, hashtags and its findings first. Filter by channel, by several hashtags at once, by text, hide read ones; the filter stays in the address. The worker now saves the channel (`meta.channel`) and a preview `NAME.jpg`; older results get their channel from the link.
 - Result page: a readable title (the caption) instead of the file name, *Open original*, hashtags link to the library filter, navigation and downloads apart. Fixed: silent screen recordings showed an empty timeline, because every text there is a "busy" line; finds are now always drawn, and a video with nothing to draw says so.
 - Fixed: TikTok photo posts failed in Europe with "image 1 could not be downloaded", because the European image host `tiktokcdn-eu.com` was not allowed (#10).

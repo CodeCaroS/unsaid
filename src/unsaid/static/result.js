@@ -45,9 +45,28 @@ function lane(name, items, dur, caption) {
   return wrap;
 }
 
+// The title and source come first; the timeline sits between them and the sections below
+function place() {
+  const article = document.querySelector("article.result");
+  const first = article.querySelector("h2");
+  if (first) article.insertBefore(lanes, first); else article.append(lanes);
+}
+
+// "Only on screen" lists the texts; the time each first appeared is in the JSON
+function times(r) {
+  const first = new Map();
+  for (const s of r.screen_texts) if (s.start != null && !first.has(s.text)) first.set(s.text, s.start);
+  document.querySelectorAll("ul.only li").forEach(li => {
+    const t = first.get(li.textContent);
+    if (t != null) li.prepend(el("span", time(t), "t"));
+  });
+}
+
 async function draw() {
   const r = await fetch("/results/" + lanes.dataset.id + ".json").then(x => x.json());
+  if (r.kind === "video") times(r);
   if (r.kind !== "video" || !r.duration) return;
+  place();
   const dur = r.duration;
   const only = new Set(r.only_on_screen);
   const said = r.segments.map(s => ({start: s.start, end: s.end, text: s.text, cls: "said"}));

@@ -36,7 +36,7 @@ It works on videos, single images and photo carousels (a folder of images with o
   <img src="docs/screenshots/ui-result.png" alt="A result: what is said and what is shown as two lanes on one time axis, the parts that are only shown highlighted" width="620">
 </p>
 
-In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. The page comes in two themes, *plain* and *blue*, each in light and dark; the switch is at the top right.
+In the web UI, the highlighter means one thing: shown on screen and never said. Every finished video shows those lines right in the queue. The result page puts speech and screen text on two lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. *Everything only shown* collects these lines across all videos, with a search, a filter for links, and a click on any line copies it. Two switches at the top right of every page set the look: *Light*, *Dark* or *Auto* (follows the system), and the colours *Plain* or *Blue*. The browser remembers both.
 
 The *Library* shows every finished video as a card in a grid: a preview picture, the channel, the caption and, first of all, what was only shown. Filter by channel, by one or more hashtags, by text, and hide what you have already marked as read. The filter is kept in the address, so a filtered view can be bookmarked.
 
