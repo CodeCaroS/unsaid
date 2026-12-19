@@ -10,7 +10,7 @@
   <textarea id="links" placeholder="https://www.tiktok.com/@…/video/…&#10;https://youtu.be/…"></textarea>
   <div class="row">
     <button id="add">Add links</button>
-    <span class="quiet hint">or press Ctrl + Enter</span>
+    <span class="quiet hint" id="found-count">or press Ctrl + Enter</span>
   </div>
   <div class="files">
     <span><b>2</b> or add your own files <span class="quiet">videos, images, audio, also by dropping them anywhere on this page</span></span>
@@ -26,9 +26,12 @@
 
 <div id="msg" role="status" aria-live="polite"></div>
 
-<p class="summary"><span id="counts"></span>
-  <button class="link" id="retry" hidden>Retry failed</button>
-  <a href="/export.zip">All results as ZIP</a></p>
+<section class="summary">
+  <div class="bar" id="bar" hidden role="progressbar" aria-label="Queue progress"><span></span></div>
+  <p><span id="counts"></span> <span id="eta" class="quiet"></span>
+    <button class="link" id="retry" hidden>Retry failed</button>
+    <a href="/export.zip">All results as ZIP</a></p>
+</section>
 
 <div id="groups"></div>
 <footer class="quiet" id="foot"></footer>

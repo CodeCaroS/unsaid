@@ -58,21 +58,32 @@ def upload_dir() -> Path:
 _info_cache: dict[tuple, dict] = {}
 
 
-def _finds(j: Job) -> list[dict]:
-    """What a finished job only showed: text, kind (text, link, hashtag) and first time on screen."""
+def _finds(j: Job) -> tuple[list[dict], float | None]:
+    """What a finished job only showed (text, kind, first time on screen) and how long processing took."""
     if not j.result:
-        return []
+        return [], None
     try:
         d = json.loads(Path(j.result).with_suffix(".json").read_text("utf-8"))
     except (OSError, ValueError):
-        return []
+        return [], None
     first: dict[str, dict] = {}
     for s in d.get("screen_texts", []):
         first.setdefault(s.get("text"), s)
-    return [
+    finds = [
         {"text": t, "kind": first.get(t, {}).get("kind", "text"), "t": first.get(t, {}).get("start")}
         for t in d.get("only_on_screen", [])
     ]
+    seconds = d.get("meta", {}).get("seconds")
+    return finds, seconds if isinstance(seconds, int | float) else None
+
+
+def _estimate(jobs: list[Job], counts: dict[str, int]) -> int | None:
+    """Seconds until the queue is empty, from the real processing times of finished jobs (None if unknown)."""
+    times = [t for j in jobs if j.state == "done" and (t := _info(j)["seconds"])]
+    left = counts["pending"] + counts["running"]
+    if not times or not left:
+        return None
+    return round(sum(times) / len(times) * left)
 
 
 def _info(j: Job) -> dict:
@@ -81,7 +92,8 @@ def _info(j: Job) -> dict:
     if k not in _info_cache:
         if len(_info_cache) > 10_000:
             _info_cache.clear()
-        _info_cache[k] = {"title": title(j), "finds": _finds(j)}
+        finds, seconds = _finds(j)
+        _info_cache[k] = {"title": title(j), "finds": finds, "seconds": seconds}
     return _info_cache[k]
 
 
@@ -295,6 +307,8 @@ def app() -> FastAPI:
 
     @api.get("/api/status")
     def status(q: Queue = Depends(queue)):
+        jobs = q.jobs()
+        counts = q.counts()
         items = [
             {
                 "id": j.id,
@@ -306,9 +320,9 @@ def app() -> FastAPI:
                 "has_result": bool(j.result),
                 "finds": _info(j)["finds"],
             }
-            for j in q.jobs()
+            for j in jobs
         ]
-        return {"counts": q.counts(), "jobs": items, "version": __version__}
+        return {"counts": counts, "jobs": items, "eta": _estimate(jobs, counts), "version": __version__}
 
     @api.get("/api/found")
     def found(q: Queue = Depends(queue)):

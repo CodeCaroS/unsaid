@@ -61,11 +61,20 @@ input[type=checkbox], input[type=radio] { width:18px; height:18px; vertical-alig
 
 #msg { min-height:0; margin-top:12px; font-weight:600 }
 #msg.ok { color:var(--ok) } #msg.error { color:var(--error) }
-.summary { display:flex; gap:18px; flex-wrap:wrap; align-items:baseline; margin:18px 0 0; font-variant-numeric:tabular-nums }
+.summary { margin:18px 0 0; font-variant-numeric:tabular-nums }
+.summary p { display:flex; gap:14px; flex-wrap:wrap; align-items:baseline; margin:8px 0 0 }
+.bar { height:8px; border-radius:4px; background:var(--soft); border:1px solid var(--line); overflow:hidden }
+.bar span { display:block; height:100%; background:var(--ink); transition:width .4s ease-out }
+:root[data-theme=blue] .bar span { background:var(--said) }
 .summary #counts { font-weight:700; font-size:18px }
 
 ul.jobs { list-style:none; margin:0; padding:0 }
 ul.jobs li { padding:14px 0; border-top:1px solid var(--line); display:flex; gap:12px; align-items:flex-start }
+.actions { display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex-shrink:0 }
+.actions-remove { display:flex; gap:4px; align-items:center }
+.x.danger { color:var(--error); border-color:var(--error) }
+button.more { margin:8px 0 0; font-size:15px }
+h2 button.link { font-size:13px; font-weight:400; color:var(--quiet) }
 .body { flex:1; min-width:0; overflow-wrap:anywhere }
 .head { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; font-weight:600 }
 .src { color:var(--quiet); font-size:14px; font-weight:400 }
@@ -128,6 +137,7 @@ footer { margin-top:32px; font-size:14px }
 code { font:14px ui-monospace, Consolas, monospace; color:var(--quiet) }
 
 @media (max-width:600px) {
+  ul.jobs li { flex-wrap:wrap } .actions { flex-direction:row; width:100%; justify-content:flex-start }
   .lane { grid-template-columns:48px 1fr } .axis { margin-left:58px } .caption { margin-left:0 }
   header nav { margin-left:0; width:100% }
 }

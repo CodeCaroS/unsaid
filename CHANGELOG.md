@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Made for big batches (#9): a progress bar with the time left, estimated from real processing times; waiting links fold to the next five; finished videos come before waiting ones; *Mark as read* moves a video into a folded "Read" group once its findings are taken over; *Copy all* per video; *Remove* asks once inline; common errors get a plain-language hint; the link box counts the links while you type.
+
 ## 1.1.0 – 2026-12-19
 
 - New web UI. Yellow highlighter marks one thing only: text that is shown and never said.
