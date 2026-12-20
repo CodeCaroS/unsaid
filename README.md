@@ -3,46 +3,72 @@
 </p>
 
 <p align="center">
-  <b>Pull the text out of short videos, and find what is shown but never said.</b><br>
-  OCR + speech recognition + a comparison between the two. It runs on your own computer and nothing is uploaded anywhere.
+  <b>Read what a video shows but never says.</b><br>
+  unsaid turns short videos into text you can search and copy: the transcript, the text on screen, and, highlighted, everything that is <i>only</i> on screen. Local, private, one <code>docker compose up</code>.
 </p>
 
 <p align="center">
   <a href="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml"><img src="https://github.com/CodeCaroS/unsaid/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.11–3.13-111111" alt="Python 3.11–3.13">
   <img src="https://img.shields.io/badge/license-MIT-111111" alt="MIT license">
+  <img src="https://img.shields.io/badge/runs-100%25%20local-111111" alt="Runs 100% local">
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ui-home-dark.png">
-    <img src="docs/screenshots/ui-home-light.png" alt="The unsaid web UI: add links on top, every finished video below as a card with what it only put on screen, highlighted" width="760">
+    <img src="docs/screenshots/ui-home-light.png" alt="The unsaid start page: a queue reading one video with two waiting, and below a library of finished videos as cards, each with its preview, channel, hashtags and the lines it only showed on screen, highlighted in yellow" width="820">
   </picture>
 </p>
 
 ---
 
-Short videos often keep the actual content off the soundtrack. The tool list, the number, the link or the name is overlaid on screen and never read out. Transcript tools miss all of it.
+## Why
 
-unsaid reads both channels and compares them:
+"5 AI tools I use every day", and then the voice says *"this one"*, *"and this one"*, while the names, links, commands and numbers flash by on screen. Transcript tools miss all of it, and pausing a video five times to copy a URL is no way to learn.
+
+unsaid reads both channels and compares them. What is said and also shown (burned-in subtitles) drops out. What is only shown stays, with the second it appeared, ready to copy.
+
+## What you get
+
+- **Paste links, get text.** TikTok, YouTube, Instagram and [everything else yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or your own videos, images and photo carousels. Paste a whole chat or note: the links are picked out.
+- **A queue that survives anything.** Hundreds of links at once, processed one after another, with progress and the time left. Stop the computer, start it again, and it continues where it left off. Duplicates are recognised before anything is downloaded.
+- **A library to work from.** Every finished video is a card with its preview and its finds first. Filter by channel, hashtags or text, copy a line with one click, mark what you have taken over as read.
+- **Your TikTok favorites, saved for good.** Import the TikTok data archive and keep every saved post, even after it is deleted on TikTok. Pick the ones worth reading and send them to the queue, or export the list.
+- **Markdown and JSON for every video,** for your notes or as input for a language model.
+- **Nothing leaves your computer.** OCR and speech recognition run locally ([RapidOCR](https://github.com/RapidAI/RapidOCR), [Whisper](https://github.com/openai/whisper)). No account, no API key, no telemetry.
+
+### The result page
+
+Speech and screen text on one time axis. The yellow lane is what the video only showed: here six tools and their links, none of them spoken.
+
+<p align="center">
+  <img src="docs/screenshots/ui-result.png" alt="A result page: lanes for said, shown and only shown on one time axis. The only-shown lane holds six tool names such as perplexity.ai and gamma.app, listed again below with the second each appeared" width="720">
+</p>
+
+### Favorites
+
+Your saved TikToks as a collection of their own: how many there are, what is new since the last import, what unsaid has read already. Nothing is downloaded until you choose.
+
+<p align="center">
+  <img src="docs/screenshots/ui-favorites.png" alt="The Favorites page in the blue theme: counts for saved, new in the last import, not queued yet and processed, the archive upload, and a list of saved posts with their status, processed, in the queue or saved" width="820">
+</p>
+
+### On the phone, in five themes
+
+Light, dark or the system setting, and five themes (plain, blue, contrast, csv, pencil). The UI is built with [joinery](https://github.com/CodeCaroS/joinery), works at 320 px, by keyboard and with a screen reader (WCAG 2.2 AA, checked in CI).
+
+<p align="center">
+  <img src="docs/screenshots/ui-phone-dark.png" alt="The library on a phone in dark mode with the blue theme: a video card with its preview and four highlighted finds" width="300">
+</p>
+
+### How it decides what was only shown
 
 - **Spoken:** a Whisper transcript (`large-v3-turbo` by default).
-- **On screen:** OCR on every frame that changes. Overlays are tracked over time with a start and end.
-- **Only on screen:** every overlay that is not said within ±2 seconds. Burned-in subtitles drop out, and the list, the number and the link stay.
+- **On screen:** OCR on every frame that changes. Overlays are tracked over time with a start and an end.
+- **Only on screen:** every overlay that is not said within ±2 seconds. Subtitles, pages scrolled past, counters and noise such as audio waveforms drop out.
 
-It works on videos, single images and photo carousels (a folder of images with optional sound). Paste links from TikTok, YouTube, Instagram and [the other sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or upload files.
-
-<p align="center">
-  <img src="docs/screenshots/ui-result.png" alt="A result: what is said, what is shown and what is only shown as lanes on one time axis, the parts that are only shown highlighted" width="620">
-</p>
-
-The web UI is one page. On top you add links or files and see what is still running, waiting or failed. Below, every finished video is a card: a preview picture, the channel, the caption and, first of all, what was only shown. The highlighter means one thing only: shown on screen and never said. Click a marked line to copy it, or *Copy all*. Filter the cards by channel, by one or more hashtags, by text, and hide what you have already marked as read; the filter is kept in the address, so a filtered view can be bookmarked.
-
-A card opens the result page. It puts speech and screen text on lanes of one time axis, so the moments where the picture carries something the voice doesn't are easy to spot. Two switches at the top right set the look: *Light*, *Dark* or *System*, and one of five themes (plain, blue, contrast, csv, pencil). The browser remembers both. The UI is built with [joinery](https://github.com/CodeCaroS/joinery); a copy of its core ships in `src/unsaid/static/joinery/` and `scripts/vendor-joinery.sh <joinery checkout>` updates it.
-
-<p align="center">
-  <img src="docs/screenshots/ui-home-blue.png" alt="The start page in the blue theme" width="760">
-</p>
+The screenshots show made-up demo data (`scripts/screenshots/`), built with unsaid's own matching code.
 
 ## Quick start (Docker)
 
@@ -69,6 +95,14 @@ docker compose up -d                                 # start again, continues wh
 docker compose run --rm worker unsaid-queue status   # the command line works inside the container too
 docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d   # links suddenly fail? update yt-dlp
 ```
+
+### Updating
+
+On Windows, double-click **`update.cmd`** in the unsaid folder (or run `scripts\update.ps1 -Shortcut` once for an *Update unsaid* icon on the desktop). It pulls the newest version, builds the new image while the old containers keep working, and then restarts them. If the queue is busy, it asks: restart now, or wait until the queue is empty and restart then.
+
+The queue is never lost. It lives in the `data` volume and the results in `./results`, which a rebuild does not touch. A video that is being read during the restart goes back into the queue and is read again from the start; if the worker is stopped hard, the next start reopens it. Options: `-WhenIdle` (wait without asking), `-Now`, `-UpdateYtDlp` (also pull the newest yt-dlp).
+
+On macOS and Linux the same steps are `git pull && docker compose build && docker compose up -d`.
 
 ### Where things are
 
