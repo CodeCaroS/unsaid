@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 const axeSource = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const base = process.argv[2] || "http://127.0.0.1:8099";
-const PAGES = ["/", "/results/1", "/results/3"];
+const PAGES = ["/", "/favorites", "/results/1", "/results/3"];
 // Every joinery theme unsaid offers, light and dark
 const LOOKS = ["plain", "blue", "contrast", "csv", "pencil"].flatMap(t => [["light", t], ["dark", t]]);
 let failed = 0;

@@ -78,6 +78,16 @@ docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d   # link
 | volume `data` | the queue (SQLite), uploads, and videos while they are processed |
 | volume `models` | the Whisper model and the result cache |
 
+### Favorites from TikTok
+
+The *Favorites* page keeps the posts you saved on TikTok as a collection of their own. A favorite is not a job: nothing is downloaded until you pick posts and press *Process selected*, which puts them into the queue like pasted links.
+
+1. In the TikTok app: Profile, ☰, *Settings and privacy*, *Account*, *Download your data*. Choose **All data** (favorites are only in the full archive, not in *Activity*) and JSON or TXT. TikTok takes a few hours to a few days.
+2. On the *Favorites* page, choose the ZIP as it comes (or `user_data_tiktok.json`, or `Favorite Videos.txt`).
+3. Search and filter, then *Process selected*, or export the list as TXT (one link per line), CSV or JSON.
+
+Importing a newer archive adds only what is new; each import is logged with how many posts were new, already saved or skipped. Only TikTok post links are taken, nothing is fetched while importing, and queued favorites are downloaded with the same checks as every other link (see Security). Favorites are stored next to the queue in the `data` volume and stay when a video is deleted on TikTok or a job is removed. unsaid does not read the logged-in TikTok website; a sync through TikTok's Data Portability API is planned (#27).
+
 ### Configuration
 
 Copy `.env.example` to `.env`, change what you need, and run `docker compose up -d` again.

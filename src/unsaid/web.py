@@ -32,15 +32,19 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from . import __version__
+from . import favorites as fav
 from .core import AUDIO, IMAGE, VIDEO
+from .importers import tiktok_export
 from .jobs import STATES, Job, Queue, home, links_in_text, title
 
 ALLOWED_TYPES = VIDEO | IMAGE | AUDIO
 MAX_FILE = 1024 * 1024 * 1024  # 1 GB per file
 MAX_FILES = 200  # per upload
 MAX_LINKS = 1000  # per submission
+MAX_ARCHIVE = 1024 * 1024 * 1024  # a TikTok data archive, 1 GB
 
 
 def output_dir() -> Path:
@@ -277,6 +281,53 @@ class Links(BaseModel):
     text: str = Field(max_length=200_000)
 
 
+class FavoriteIds(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+FAVORITE_FILTERS = ("", "latest", *fav.STATUSES)
+
+
+def _favorite_items(q: Queue, store: fav.Favorites) -> list[dict]:
+    """Every favorite with its queue status, and channel and title from the library once processed."""
+    jobs_by_key = store.jobs_by_key()
+    latest = store.imports(1)
+    latest_id = latest[0].id if latest else None
+    items = []
+    for f in store.all():
+        status, job_id = fav.status_of(f, jobs_by_key)
+        creator, title_ = f.creator, f.caption
+        if status == "processed" and job_id is not None and (j := q.get(job_id)):
+            info = _info(j)
+            creator = creator or info["channel"]
+            title_ = title_ or info["title"]
+        if not creator and (m := re.search(r"/@([\w.-]+)/", f.url)) and m.group(1) != "_":
+            creator = m.group(1)
+        items.append(
+            {
+                **fav.as_dict(f),
+                "creator": creator,
+                "caption": title_,
+                "status": status,
+                "job": job_id,
+                "latest": f.import_id == latest_id,
+            }
+        )
+    return items
+
+
+def _filter_favorites(items: list[dict], text: str, status: str) -> list[dict]:
+    if status == "latest":
+        items = [x for x in items if x["latest"]]
+    elif status:
+        items = [x for x in items if x["status"] == status]
+    words = text.lower().split()
+    if words:
+        hay = lambda x: " ".join(str(x.get(k) or "") for k in ("url", "creator", "caption", "favorited_at")).lower()  # noqa: E731
+        items = [x for x in items if all(w in hay(x) for w in words)]
+    return items
+
+
 # ---------------------------------------------------------------- protection
 
 SECURITY_HEADERS = {
@@ -370,9 +421,13 @@ def app() -> FastAPI:
         query = request.url.query
         return RedirectResponse("/" + (f"?{query}" if query else ""), status_code=301)
 
+    @api.get("/favorites", response_class=HTMLResponse)
+    def favorites_page():
+        return _asset("favorites.html")
+
     @api.get("/{name}.js")
     def script(name: str):
-        if name not in ("app", "library", "result", "ui"):
+        if name not in ("app", "library", "result", "ui", "favorites"):
             raise HTTPException(404)
         return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
 
@@ -485,6 +540,77 @@ def app() -> FastAPI:
         entries = [str(folder)] if as_slides else [str(p) for p in saved]
         new, old = q.add(entries)
         return {"new": new, "already_queued": old}
+
+    # ------------------------------------------------------------ favorites
+
+    def store(q: Queue = Depends(queue)) -> fav.Favorites:
+        return fav.Favorites(q.con)
+
+    @api.get("/api/favorites")
+    def favorites(text: str = "", status: str = "", q: Queue = Depends(queue)):
+        if status not in FAVORITE_FILTERS:
+            raise HTTPException(400, "Unknown filter")
+        s = fav.Favorites(q.con)
+        items = _favorite_items(q, s)
+        counts = {k: sum(x["status"] == k for x in items) for k in fav.STATUSES}
+        counts |= {"total": len(items), "latest": sum(x["latest"] for x in items)}
+        imports = [vars(r) for r in s.imports(5)]
+        return {"counts": counts, "items": _filter_favorites(items, text, status), "imports": imports}
+
+    @api.get("/api/favorites/export.{fmt}")
+    def favorites_export(fmt: str, text: str = "", status: str = "", q: Queue = Depends(queue)):
+        writers = {
+            "txt": (fav.to_txt, "text/plain"),
+            "csv": (fav.to_csv, "text/csv"),
+            "json": (fav.to_json, "application/json"),
+        }
+        if fmt not in writers or status not in FAVORITE_FILTERS:
+            raise HTTPException(404)
+        items = _favorite_items(q, fav.Favorites(q.con))
+        write, media = writers[fmt]
+        name = f"unsaid-favorites-{time.strftime('%Y-%m-%d')}.{fmt}"
+        return Response(
+            write(_filter_favorites(items, text, status)),
+            media_type=f"{media}; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    @api.post("/api/favorites/import")
+    async def favorites_import(file: UploadFile = File(...), s: fav.Favorites = Depends(store)):
+        name = _safe_name(file.filename or "")
+        fd, tmp = tempfile.mkstemp(suffix=Path(name).suffix[:10], dir=upload_dir())
+        try:
+            size = 0
+            with os.fdopen(fd, "wb") as out:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_ARCHIVE:
+                        raise HTTPException(413, "The archive is larger than 1 GB")
+                    out.write(chunk)
+            try:
+                parsed = await run_in_threadpool(tiktok_export.parse, Path(tmp), name)  # big archives take a while
+            except (tiktok_export.NotAnArchive, zipfile.BadZipFile, UnicodeError, RecursionError) as ex:
+                raise HTTPException(400, str(ex) or "Not a TikTok data archive") from None
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+        report = s.add(parsed.entries, f"TikTok archive: {name}", parsed.skipped)
+        return vars(report)
+
+    @api.post("/api/favorites/queue")
+    def favorites_queue(body: FavoriteIds, q: Queue = Depends(queue)):
+        """Hands the selected favorites to the queue. Already queued or processed ones are left alone."""
+        s = fav.Favorites(q.con)
+        jobs_by_key = s.jobs_by_key()
+        chosen = s.get(body.ids)
+        fresh = [f.url for f in chosen if fav.status_of(f, jobs_by_key)[0] == "new"]
+        new, _old = q.add(fresh) if fresh else (0, 0)
+        return {"new": new, "already_queued": len(chosen) - new}
+
+    @api.delete("/api/favorites/{i:int}")
+    def favorites_remove(i: int, s: fav.Favorites = Depends(store)):
+        if not s.remove(i):
+            raise HTTPException(404, "Favorite not found")
+        return {"ok": True}
 
     @api.post("/api/retry")
     def retry(q: Queue = Depends(queue)):
