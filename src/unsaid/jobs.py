@@ -194,7 +194,7 @@ def links_in_text(text: str) -> list[str]:
 
 
 def _tiktok_id(url: str) -> str | None:
-    m = re.search(r"tiktok\.com/@[^/]+/(?:video|photo)/(\d+)", url)
+    m = re.search(r"tiktok\.com/@[^/]*/(?:video|photo)/(\d+)", url)
     return m.group(1) if m else None
 
 
@@ -262,11 +262,17 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
         try:
             info = ydl.extract_info(real, download=False)
         except yt_dlp.utils.DownloadError as ex:
+            if tid and _no_video_formats(ex):
+                # a slide post without sound, linked as /video/ (#21)
+                return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
             if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
                 raise
             raise UnsafeURL(
                 "no supported video at this link (set UNSAID_ALLOW_GENERIC=1 to allow direct media links)"
             ) from ex
+        if tid and _audio_only(info):
+            # TikTok serves slide posts under /video/ links too, but yt-dlp then finds only the sound (#21)
+            return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
         if info.get("_type") in ("playlist", "multi_video"):
             raise UnsafeURL("playlists and channels are not processed; add the single video links instead")
         key = f"{info.get('extractor_key', 'web').lower()}:{info.get('id')}"
@@ -278,6 +284,24 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
         if not file.exists():
             raise RuntimeError("nothing was downloaded (larger or longer than the limits?)")
     return file, key
+
+
+def _audio_only(info: dict) -> bool:
+    """True when yt-dlp found formats, but none with a picture (TikTok slide posts behind a /video/ link)."""
+    formats = info.get("formats") or []
+    if not formats:
+        return False
+    return all((f.get("vcodec") or "none") == "none" and not f.get("width") for f in formats)
+
+
+def _no_video_formats(ex: Exception) -> bool:
+    return "no video formats found" in str(ex).lower()
+
+
+def _photo_link(url: str, tid: str) -> str:
+    """The /photo/ form of a TikTok post link, keeping the user name when the link has one."""
+    m = re.search(r"tiktok\.com/@([^/?#]+)/", url)
+    return f"https://www.tiktok.com/@{m.group(1) if m else '_'}/photo/{tid}"
 
 
 def _download_photos(url: str, tid: str, target: Path) -> Path:
