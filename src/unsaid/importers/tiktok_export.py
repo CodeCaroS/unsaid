@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import zipfile
+import zlib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -56,9 +57,13 @@ def normalize(link: str, date: str | None = None) -> Entry | None:
             # The queue reads photo posts from their page (jobs._download_photos), which needs the /photo/ link
             user = re.search(r"/@([\w.-]+)/", parts.path)
             url = f"https://www.tiktok.com/@{user.group(1) if user else '_'}/photo/{pid}"
-            return Entry(url, f"tiktok:{pid}", external_id=pid, post_type="photo", favorited_at=date)
+            creator = user.group(1) if user else None
+            return Entry(url, f"tiktok:{pid}", external_id=pid, post_type="photo", favorited_at=date, creator=creator)
         # yt-dlp reads tiktok.com/@/video/<id> without a user name; tiktokv.com/share links become this too
-        return Entry(f"https://www.tiktok.com/@/video/{pid}", f"tiktok:{pid}", external_id=pid, favorited_at=date)
+        user = re.search(r"/@([\w.-]+)/", parts.path)
+        name = user.group(1) if user else ""
+        url = f"https://www.tiktok.com/@{name}/video/{pid}"
+        return Entry(url, f"tiktok:{pid}", external_id=pid, favorited_at=date, creator=name or None)
     if host in _SHORT_HOSTS and re.fullmatch(r"/[\w-]{4,20}/?", parts.path):
         url = f"https://{host}{parts.path.rstrip('/')}/"
         return Entry(url, f"tiktok-short:{url}", favorited_at=date)
@@ -81,9 +86,29 @@ def _walk(node, found: list[tuple[str, str | None]], inside: bool = False) -> No
             _walk(item, found, inside)
 
 
-def from_json(text: str) -> list[tuple[str, str | None]]:
+_KEY = re.compile(rb'"([^"\\]{0,60}[Ff]avou?rite[^"\\]{0,60})"\s*:\s*')
+_SECTION = 64 * 1024 * 1024  # most text decoded for one favorites list
+
+
+def from_json(data: bytes | str) -> list[tuple[str, str | None]]:
+    """Only the favorites sections are decoded, not the whole file: the archive's JSON also holds the
+    watch history and can be hundreds of MB, more than the web container's memory as Python objects."""
+    raw = data.encode("utf-8") if isinstance(data, str) else data
     found: list[tuple[str, str | None]] = []
-    _walk(json.loads(text), found)
+    decoder = json.JSONDecoder()
+    done_until = 0
+    for m in _KEY.finditer(raw):
+        if m.start() < done_until or not _is_favorites_key(m.group(1).decode("utf-8", "replace")):
+            continue  # inside a section already read (FavoriteVideoList in Favorite Videos)
+        window = raw[m.end() : m.end() + _SECTION].decode("utf-8", "ignore")
+        try:
+            value, used = decoder.raw_decode(window)
+        except ValueError:
+            continue
+        _walk(value, found, inside=True)
+        done_until = m.end() + len(window[:used].encode("utf-8"))
+    if not found and raw.lstrip()[:1] not in (b"{", b"["):
+        raise ValueError("not JSON")  # say so instead of "no favorites"
     return found
 
 
@@ -119,14 +144,13 @@ def _read_zip(path: Path) -> list[tuple[str, str | None]]:
                 data = f.read(MAX_MEMBER + 1)  # file_size can lie; never read more than the limit
             if len(data) > MAX_MEMBER:
                 raise NotAnArchive(f"{Path(info.filename).name} is larger than {MAX_MEMBER // 2**20} MB")
-            text = data.decode("utf-8-sig", "replace")
             if info in jsons:
                 try:
-                    found += from_json(text)
+                    found += from_json(data.removeprefix(b"\xef\xbb\xbf"))
                 except ValueError:
                     continue
             else:
-                found += from_txt(text)
+                found += from_txt(data.decode("utf-8-sig", "replace"))
         return found
 
 
@@ -134,18 +158,22 @@ def parse(path: Path, name: str = "") -> Parsed:
     """Reads a TikTok archive: a ZIP, its JSON file or its "Favorite Videos.txt". Raises NotAnArchive."""
     name = (name or path.name).lower()
     if zipfile.is_zipfile(path):
-        found = _read_zip(path)
+        try:
+            found = _read_zip(path)
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as ex:
+            # damaged, encrypted or with a compression Python cannot read
+            raise NotAnArchive(f"the ZIP could not be read ({ex})") from ex
     else:
         if path.stat().st_size > MAX_MEMBER:
             raise NotAnArchive(f"the file is larger than {MAX_MEMBER // 2**20} MB")
-        text = path.read_text("utf-8-sig", errors="replace")
-        if name.endswith(".json") or text.lstrip().startswith(("{", "[")):
+        data = path.read_bytes().removeprefix(b"\xef\xbb\xbf")
+        if name.endswith(".json") or data.lstrip().startswith((b"{", b"[")):
             try:
-                found = from_json(text)
-            except ValueError as ex:
+                found = from_json(data)
+            except (ValueError, RecursionError) as ex:
                 raise NotAnArchive("the JSON file could not be read") from ex
         else:
-            found = from_txt(text)
+            found = from_txt(data.decode("utf-8", "replace"))
     if not found:
         raise NotAnArchive("no favorite videos found; export your data from TikTok as JSON or TXT")
     entries = [e for link, date in found if (e := normalize(link, date))]

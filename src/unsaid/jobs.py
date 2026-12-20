@@ -102,14 +102,21 @@ class Queue:
         """Adds links or file paths. Returns (new, already queued)."""
         new = 0
         given = [x.strip() for x in inputs if x.strip()]
-        for x in given:
-            if not x.startswith(("http://", "https://")):
-                x = str(Path(x).expanduser().resolve())
-            now = time.time()
-            cur = self.con.execute(
-                "INSERT OR IGNORE INTO jobs (input, position, created, updated) VALUES (?, ?, ?, ?)", (x, now, now, now)
-            )
-            new += cur.rowcount
+        self.con.execute("BEGIN IMMEDIATE")  # one commit for the whole batch, not one per link
+        try:
+            for x in given:
+                if not x.startswith(("http://", "https://")):
+                    x = str(Path(x).expanduser().resolve())
+                now = time.time()
+                cur = self.con.execute(
+                    "INSERT OR IGNORE INTO jobs (input, position, created, updated) VALUES (?, ?, ?, ?)",
+                    (x, now, now, now),
+                )
+                new += cur.rowcount
+            self.con.execute("COMMIT")
+        except BaseException:
+            self.con.execute("ROLLBACK")
+            raise
         return new, len(given) - new
 
     _COLS: ClassVar[str] = "id, input, state, attempts, media, result, error"
@@ -176,6 +183,17 @@ class Queue:
     def remove(self, i: int) -> bool:
         """Deletes a job that is not running. Result files stay where they are."""
         return self.con.execute("DELETE FROM jobs WHERE id = ? AND state != 'running'", (i,)).rowcount == 1
+
+    def reopen(self, i: int) -> bool:
+        """Puts one failed or duplicate job back into the queue, at the end."""
+        return (
+            self.con.execute(
+                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, position = ?, updated = ? "
+                "WHERE id = ? AND state IN ('failed', 'duplicate')",
+                (time.time(), time.time(), i),
+            ).rowcount
+            == 1
+        )
 
     def retry(self) -> int:
         return self.con.execute(
@@ -529,11 +547,13 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             raise
         except UnsafeURL as ex:
             # Not worth retrying: the link itself is refused
-            q.update(j.id, state="failed", error=f"Refused: {ex}"[:500])
+            q.update(j.id, state="failed", error=f"Refused: {ex}"[:500], key=None)
             print(f"    refused: {ex}", file=sys.stderr)
         except Exception as ex:  # noqa: BLE001
             state = "failed" if j.attempts >= MAX_ATTEMPTS else "pending"
             q.update(j.id, state=state, error=f"{type(ex).__name__}: {ex}"[:500])
+            if state == "failed":
+                q.update(j.id, key=None)  # another link to the same video may still work
             print(f"    error ({j.attempts}/{MAX_ATTEMPTS}): {ex}", file=sys.stderr)
             if state == "pending":
                 q.move_to_end(j.id)  # so a broken link does not block the others

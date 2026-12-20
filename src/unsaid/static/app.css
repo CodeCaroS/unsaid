@@ -83,6 +83,7 @@ footer#foot { margin-top: var(--jn-space-6); color: var(--jn-color-quiet); font-
 .fav-import { margin-block: var(--jn-space-4); }
 .fav-import h2, .fav-list > h2 { margin: 0 0 var(--jn-space-2); font-size: var(--jn-text-l); }
 .fav-import .jn-field__hint { max-width: 65ch; margin-top: var(--jn-space-2); }
+.fav-list > h2:focus { outline: none; }
 .fav-list > h2 { display: flex; align-items: baseline; gap: var(--jn-space-2); }
 .fav-list > h2 .count { font-size: var(--jn-text-m); font-weight: var(--jn-weight-regular); color: var(--jn-color-quiet); }
 .fav-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-3); margin-block: var(--jn-space-3); }

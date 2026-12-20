@@ -9,6 +9,10 @@ media URLs taken from page data, redirects) and resolves host names again. So wh
 `guarded()` also checks every outgoing connection at the socket level, with the address actually
 being connected to. A configured HTTP(S) proxy stays reachable.
 
+Limit: with HTTP(S)_PROXY set, the socket guard only sees the connection to the proxy, so the hosts
+yt-dlp reaches through it (redirects, media links) are not checked at the socket level. The link
+itself and every redirect unsaid follows are still checked. Use a proxy that refuses private addresses.
+
 Settings (environment variables):
     UNSAID_ALLOWED_HOSTS     comma-separated domains; when set, only these (and their subdomains) are fetched
     UNSAID_ALLOW_PRIVATE     "1" allows private and local addresses (only for trusted setups)

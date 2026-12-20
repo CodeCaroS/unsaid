@@ -44,7 +44,7 @@ ALLOWED_TYPES = VIDEO | IMAGE | AUDIO
 MAX_FILE = 1024 * 1024 * 1024  # 1 GB per file
 MAX_FILES = 200  # per upload
 MAX_LINKS = 1000  # per submission
-MAX_ARCHIVE = 1024 * 1024 * 1024  # a TikTok data archive, 1 GB
+MAX_ARCHIVE = 300 * 1024 * 1024  # a TikTok data archive (without videos it is far smaller); /tmp in Docker is 512 MB
 
 
 def output_dir() -> Path:
@@ -216,6 +216,20 @@ def _inline(text: str) -> str:
 _HASHTAG_HTML = re.compile(r"(?<![^\s(>])#(\w[\w.-]*\w|\w)")  # after a space, "(" or a tag: never in a URL
 
 
+_HTML_LINK = re.compile(r"(<a [^>]*>.*?</a>)")
+
+
+def _hashtag_links(html: str) -> str:
+    """Links #tags to the library filter, but only in plain text: never inside a link already made (a URL
+    with "(#x" in it would otherwise get a second link written into its href)."""
+    parts = _HTML_LINK.split(html)
+    for n in range(0, len(parts), 2):  # even parts are text, odd parts are links
+        parts[n] = _HASHTAG_HTML.sub(
+            lambda m: f'<a class="hashtag" href="/?tag={m.group(1).lower()}">#{m.group(1)}</a>', parts[n]
+        )
+    return "".join(parts)
+
+
 def _short_url(url: str) -> str:
     rest = re.sub(r"^https?://(www\.)?", "", url)
     return rest if len(rest) <= 48 else rest[:45] + "…"
@@ -257,10 +271,7 @@ def render_markdown(md: str, title: str = "") -> str:
         elif line.startswith("> "):
             html.append(f'<p class="err">{_inline(line[2:])}</p>')
         elif line.strip() and section == "description":
-            text = _HASHTAG_HTML.sub(
-                lambda m: f'<a class="hashtag" href="/?tag={m.group(1).lower()}">#{m.group(1)}</a>',
-                _inline(_unescape(line)),
-            )
+            text = _hashtag_links(_inline(_unescape(line)))
             html.append(f"<p>{text}</p>")
         elif line.strip():
             html.append(f"<p>{_inline(_unescape(line))}</p>")
@@ -379,7 +390,7 @@ def app() -> FastAPI:
         if hosts is not None and _host_only(request.headers.get("host", "")) not in hosts:
             return JSONResponse({"detail": "Unknown host. Set UNSAID_WEB_HOSTS to allow it."}, status_code=421)
         # 2. Optional password
-        if password and not _check_auth(request, password):
+        if password and request.url.path != "/health" and not _check_auth(request, password):
             return Response(
                 "Password required",
                 status_code=401,
@@ -585,7 +596,7 @@ def app() -> FastAPI:
                 while chunk := await file.read(1024 * 1024):
                     size += len(chunk)
                     if size > MAX_ARCHIVE:
-                        raise HTTPException(413, "The archive is larger than 1 GB")
+                        raise HTTPException(413, "The archive is larger than 300 MB")
                     out.write(chunk)
             try:
                 parsed = await run_in_threadpool(tiktok_export.parse, Path(tmp), name)  # big archives take a while
@@ -593,7 +604,7 @@ def app() -> FastAPI:
                 raise HTTPException(400, str(ex) or "Not a TikTok data archive") from None
         finally:
             Path(tmp).unlink(missing_ok=True)
-        report = s.add(parsed.entries, f"TikTok archive: {name}", parsed.skipped)
+        report = await run_in_threadpool(s.add, parsed.entries, f"TikTok archive: {name}", parsed.skipped)
         return vars(report)
 
     @api.post("/api/favorites/queue")
@@ -602,9 +613,17 @@ def app() -> FastAPI:
         s = fav.Favorites(q.con)
         jobs_by_key = s.jobs_by_key()
         chosen = s.get(body.ids)
-        fresh = [f.url for f in chosen if fav.status_of(f, jobs_by_key)[0] == "new"]
+        fresh, again = [], 0
+        for f in chosen:
+            status, job_id = fav.status_of(f, jobs_by_key)
+            if status not in fav.QUEUEABLE:
+                continue
+            if job_id is not None:  # failed before, or a duplicate of a job that is gone: the same job again
+                again += q.reopen(job_id)
+            else:
+                fresh.append(f.url)
         new, _old = q.add(fresh) if fresh else (0, 0)
-        return {"new": new, "already_queued": len(chosen) - new}
+        return {"new": new + again, "already_queued": len(chosen) - new - again}
 
     @api.delete("/api/favorites/{i:int}")
     def favorites_remove(i: int, s: fav.Favorites = Depends(store)):

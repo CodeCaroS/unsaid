@@ -268,3 +268,18 @@ def test_audio_only_needs_formats():
     assert not jobs._audio_only({}) and not jobs._audio_only({"formats": []})
     assert jobs._audio_only({"formats": [{"vcodec": "none"}, {"acodec": "mp4a"}]})
     assert not jobs._audio_only({"formats": [{"vcodec": None, "width": 720}]})
+
+
+def test_final_failure_frees_the_content_key(q, tmp_path, monkeypatch):
+    def download(url, target, claim):
+        claim("tiktok:42")
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(jobs, "download", download)
+    q.add(["https://www.tiktok.com/@a/video/42"])
+    for _ in range(jobs.MAX_ATTEMPTS):
+        jobs.work(q, tmp_path / "out")
+    assert q.get(1).state == "failed"
+    q.add(["https://www.tiktok.com/@b/video/42"])
+    assert q.remember_key(2, "tiktok:42")  # the other link to the same video is not a duplicate
+    assert q.reopen(1) and q.get(1).state == "pending" and not q.reopen(1)

@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass
 from .importers import Entry
 
 STATUSES = ("new", "queued", "processed", "failed")
+QUEUEABLE = ("new", "failed")
 
 
 @dataclass
@@ -183,6 +184,9 @@ def status_of(f: Favorite, jobs: dict[str, tuple[int, str]]) -> tuple[str, int |
         return "processed", i
     if state == "failed":
         return "failed", i
+    if state == "duplicate":
+        # its content was claimed by another job, which is gone now (else the key above had found it)
+        return "new", i
     return "queued", i
 
 

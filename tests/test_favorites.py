@@ -152,3 +152,35 @@ def test_exports():
     assert rows[0]["caption"] == "'=HYPERLINK(1)" and rows[1]["caption"] == 'Ümlaut, "quoted"'
     d = json.loads(fav.to_json(items))
     assert d["schema"] == "unsaid-favorites/1" and d["favorites"][1]["status"] == "processed"
+
+
+def test_only_the_favorites_section_is_read(tmp_path):
+    big = {
+        "Your Activity": {
+            "Watch History": {"VideoList": [{"Link": "https://www.tiktokv.com/share/video/1234567890/"}] * 50}
+        }
+    }
+    big["Your Activity"]["Favorite Videos"] = ARCHIVE["Your Activity"]["Favorite Videos"]
+    big["Your Activity"]["Favorite Sounds"] = {
+        "FavoriteSoundList": [{"Link": "https://www.tiktok.com/music/x-1234567890"}]
+    }
+    f = tmp_path / "user_data_tiktok.json"
+    f.write_text(json.dumps(big), "utf-8")
+    parsed = tt.parse(f)
+    assert len(parsed.entries) == 4 and parsed.skipped == 2  # watch history and sounds are not read
+
+
+def test_user_name_is_kept():
+    e = tt.normalize("https://www.tiktok.com/@studio.lena/video/7600433038144736534?is_from_webapp=1")
+    assert e.url == "https://www.tiktok.com/@studio.lena/video/7600433038144736534" and e.creator == "studio.lena"
+
+
+def test_encrypted_or_broken_zip(tmp_path):
+    z = tmp_path / "bad.zip"
+    with zipfile.ZipFile(z, "w") as w:
+        w.writestr("user_data_tiktok.json", "{}")
+    data = bytearray(z.read_bytes())
+    data[6] |= 0x1  # mark the member as encrypted
+    z.write_bytes(bytes(data))
+    with pytest.raises(tt.NotAnArchive):
+        tt.parse(z)
