@@ -123,3 +123,23 @@ def test_silent_video_keeps_text_cards():
     assert core._is_overlay(st, silent=True)  # without speech: the text is the content
     r = core._build("x.mp4", "0" * 64, "video", 10.0, None, [], [st])
     assert r.only_on_screen == ["4. Prompt caching"]
+
+
+@pytest.mark.parametrize("text", ["Wwwrirn", "WWWWW", "Vwwwrinn", "wwww Wwwrn"])
+def test_waveform_noise_is_dropped(text):
+    assert core.is_noise(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["9 dB", "7dB", "GR -7.7 dB", "LIMITING", "HTTPS", "Sooo good", "CSS", "Brummen", "Notion", "4K"]
+)
+def test_real_text_stays(text):
+    assert not core.is_noise(text)
+
+
+def test_noise_never_becomes_a_find():
+    lines = ["Wwwrirn", "WWWWW", "Vwwwrinn", "9 dB", "7dB", "LIMITING"]
+    screen = [core.ScreenText(t, 1.0, 5.0, 0.9, 0.5, None, "text", False, 0) for t in lines]
+    r = core._build("x.mp4", "0" * 64, "video", 10.0, None, [], screen)
+    assert r.only_on_screen == ["9 dB", "7dB", "LIMITING"]
+    assert [x["text"] for x in r.timeline] == ["9 dB", "7dB", "LIMITING"]

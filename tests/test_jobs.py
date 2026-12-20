@@ -191,3 +191,95 @@ def test_channel_from_download_info():
     assert _channel({"uploader": "aniakubow", "uploader_id": "6812345678"}) == "aniakubow"  # TikTok
     assert _channel({"uploader": "Fireship", "uploader_id": "@Fireship"}) == "Fireship"  # YouTube handle
     assert _channel({"uploader_id": "123"}) is None and _channel({}) is None
+
+
+class _FakeYDL:
+    """yt-dlp stand-in: extract_info returns `info` or raises `error`; downloading writes a video file."""
+
+    info: dict | None = None
+    error: Exception | None = None
+
+    def __init__(self, opts):
+        self.target = Path(opts["outtmpl"]).parent
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def extract_info(self, url, download=False):
+        if self.error:
+            raise self.error
+        return dict(self.info, webpage_url=url)
+
+    def process_ie_result(self, info, download=True):
+        f = self.target / f"{info['id']}.mp4"
+        f.write_bytes(b"video")
+        return {**info, "requested_downloads": [{"filepath": str(f)}]}
+
+
+@pytest.fixture
+def fake_ytdlp(monkeypatch):
+    import yt_dlp
+
+    _FakeYDL.info, _FakeYDL.error = None, None
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _FakeYDL)
+    photos = []
+
+    def fake_photos(url, tid, target):
+        photos.append(url)
+        folder = target / tid
+        folder.mkdir(parents=True)
+        return folder
+
+    monkeypatch.setattr(jobs, "_download_photos", fake_photos)
+    return photos
+
+
+def test_slide_post_linked_as_video_is_read_as_slides(fake_ytdlp, tmp_path):
+    """#21: yt-dlp finds only the sound of a slide post behind a /video/ link."""
+    _FakeYDL.info = {"id": "765", "extractor_key": "TikTok", "formats": [{"vcodec": "none", "ext": "mp3"}]}
+    path, key = jobs._download("https://www.tiktok.com/@jek.notes/video/765?lang=en", tmp_path / "m", lambda k: True)
+    assert path.is_dir() and key == "tiktok:765"
+    assert fake_ytdlp == ["https://www.tiktok.com/@jek.notes/photo/765"]
+
+
+def test_slide_post_without_sound_is_read_as_slides(fake_ytdlp, tmp_path):
+    import yt_dlp
+
+    _FakeYDL.error = yt_dlp.utils.DownloadError("ERROR: [TikTok] 765: No video formats found!")
+    path, key = jobs._download("https://www.tiktok.com/@/video/765", tmp_path / "m", lambda k: True)
+    assert path.is_dir() and key == "tiktok:765"
+    assert fake_ytdlp == ["https://www.tiktok.com/@_/photo/765"]  # favorites' links carry no user name
+
+
+def test_real_video_keeps_the_video_path(fake_ytdlp, tmp_path):
+    _FakeYDL.info = {
+        "id": "766",
+        "extractor_key": "TikTok",
+        "formats": [{"vcodec": "none", "ext": "m4a"}, {"vcodec": "h264", "width": 576, "ext": "mp4"}],
+    }
+    path, key = jobs._download("https://www.tiktok.com/@a/video/766", tmp_path / "m", lambda k: True)
+    assert path.name == "766.mp4" and key == "tiktok:766" and fake_ytdlp == []
+
+
+def test_audio_only_needs_formats():
+    assert not jobs._audio_only({}) and not jobs._audio_only({"formats": []})
+    assert jobs._audio_only({"formats": [{"vcodec": "none"}, {"acodec": "mp4a"}]})
+    assert not jobs._audio_only({"formats": [{"vcodec": None, "width": 720}]})
+
+
+def test_final_failure_frees_the_content_key(q, tmp_path, monkeypatch):
+    def download(url, target, claim):
+        claim("tiktok:42")
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(jobs, "download", download)
+    q.add(["https://www.tiktok.com/@a/video/42"])
+    for _ in range(jobs.MAX_ATTEMPTS):
+        jobs.work(q, tmp_path / "out")
+    assert q.get(1).state == "failed"
+    q.add(["https://www.tiktok.com/@b/video/42"])
+    assert q.remember_key(2, "tiktok:42")  # the other link to the same video is not a duplicate
+    assert q.reopen(1) and q.get(1).state == "pending" and not q.reopen(1)

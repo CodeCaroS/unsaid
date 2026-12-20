@@ -37,7 +37,7 @@
 <div id="msg" role="status"></div>
 
 <section aria-labelledby="list-title" class="fav-list">
-<h2 id="list-title">Saved posts <span class="count" id="shown"></span></h2>
+<h2 id="list-title" tabindex="-1">Saved posts <span class="count" id="shown"></span></h2>
 <section class="jn-filterbar" aria-label="Filter the favorites">
   <div class="jn-filterbar__controls">
     <div class="jn-field search"><label class="jn-field__label" for="q">Search</label>
@@ -51,7 +51,7 @@
   <p class="jn-filterbar__result" id="result" role="status"></p>
 </section>
 <div class="fav-tools">
-  <div class="jn-check"><input class="jn-check__input" type="checkbox" id="pick-all"><label class="jn-check__label" for="pick-all">Select all shown that are not queued yet</label></div>
+  <div class="jn-check"><input class="jn-check__input" type="checkbox" id="pick-all"><label class="jn-check__label" for="pick-all">Select all that match and are not queued yet</label></div>
   <button type="button" class="jn-button jn-button--primary" id="process" disabled><span class="jn-button__label">Process selected</span></button>
   <p class="exports">Export what is shown: <a id="ex-txt" href="/api/favorites/export.txt">links (TXT)</a> <a id="ex-csv" href="/api/favorites/export.csv">table (CSV)</a> <a id="ex-json" href="/api/favorites/export.json">JSON</a></p>
 </div>

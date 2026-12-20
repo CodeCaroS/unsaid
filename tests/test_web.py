@@ -310,3 +310,47 @@ def test_favorites_import_refuses_other_files(client):
     assert client.post("/api/favorites/import", files=bad, headers=H).status_code == 400
     broken = {"file": ("x.zip", b"PK\x03\x04broken", "application/zip")}
     assert client.post("/api/favorites/import", files=broken, headers=H).status_code == 400
+
+
+def test_hashtag_inside_a_link_stays_one_link():
+    from unsaid.web import render_markdown
+
+    html = render_markdown("# v.mp4\n\n## Description\n\nsee https://x.com/(#evil and #css\n")
+    assert '<a href="https://x.com/(#evil"' in html and 'href="/?tag=evil"' not in html
+    assert '<a class="hashtag" href="/?tag=css">#css</a>' in html
+
+
+def test_health_needs_no_password(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UNSAID_PASSWORD", "s3cret")
+    c = TestClient(app(), base_url="http://localhost")
+    assert c.get("/health").status_code == 200  # Docker's health check sends no password
+    assert c.get("/api/status").status_code == 401
+
+
+def test_favorites_import_reports_broken_zips(client, tmp_path):
+    import zipfile
+
+    z = tmp_path / "x.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as w:
+        w.writestr("user_data_tiktok.json", json.dumps({"Favorite Videos": []}) * 50)
+    data = bytearray(z.read_bytes())
+    data[60:80] = b"\x00" * 20  # damage the compressed stream
+    r = client.post("/api/favorites/import", files={"file": ("x.zip", bytes(data), "application/zip")}, headers=H)
+    assert r.status_code == 400
+
+
+def test_failed_favorite_can_be_queued_again(client, tmp_path):
+    up = {"file": ("TikTok_Data.zip", _archive(tmp_path), "application/zip")}
+    client.post("/api/favorites/import", files=up, headers=H)
+    fid = client.get("/api/favorites").json()["items"][0]["id"]
+    client.post("/api/favorites/queue", json={"ids": [fid]}, headers=H)
+    with jobs.Queue() as q:
+        q.update(1, state="failed", error="boom", attempts=3)
+    assert client.get("/api/favorites?status=failed").json()["items"][0]["id"] == fid
+    assert client.post("/api/favorites/queue", json={"ids": [fid]}, headers=H).json()["new"] == 1
+    with jobs.Queue() as q:
+        assert q.get(1).state == "pending" and q.get(1).attempts == 0
+        q.update(1, state="duplicate")  # its twin was removed: the favorite is free to queue again
+    assert client.get("/api/favorites?status=new").json()["items"][0]["id"] == fid
+    assert client.post("/api/favorites/queue", json={"ids": [fid]}, headers=H).json()["new"] == 1

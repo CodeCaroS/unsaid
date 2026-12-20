@@ -6,9 +6,10 @@
 const {el, button, call} = unsaid;
 const $ = id => document.getElementById(id);
 const PAGE = 100;
+const QUEUEABLE = new Set(["new", "failed"]);
 const TAG = {new: ["Saved", ""], queued: ["In the queue", "running"], processed: ["Processed", "ok"], failed: ["Failed", "failed"]};
 const KIND = {video: "Video", photo: "Photo post"};
-let items = [], shown = PAGE, busy = false;
+let items = [], shown = PAGE, busy = false, asked = 0;
 const picked = new Set();
 
 function say(t, kind = "ok") {
@@ -40,7 +41,10 @@ function removeButton(f, name) {
     const yes = button("Yes, remove", "jn-button--danger jn-button--small");
     const no = button("Keep", "jn-button--quiet jn-button--small");
     yes.addEventListener("click", async () => {
-      try { await call("/api/favorites/" + f.id, {method: "DELETE"}); picked.delete(f.id); load(); }
+      try {
+        await call("/api/favorites/" + f.id, {method: "DELETE"}); picked.delete(f.id);
+        await load(true); $("list-title").focus();  // the row is gone: keep the keyboard on the list
+      }
       catch (e) { say(e.message, "error"); }
     });
     no.addEventListener("click", () => { box.replaceChildren(ask); ask.focus(); });
@@ -56,9 +60,10 @@ function row(f) {
   const name = f.caption || (f.creator ? "@" + f.creator : "") || (f.external_id ? "Post " + f.external_id : f.url);
   const pick = el("label", undefined, "fav-pick");
   const box = el("input", undefined, "jn-check__input"); box.type = "checkbox";
-  box.checked = picked.has(f.id); box.disabled = f.status !== "new";
+  box.checked = picked.has(f.id); box.disabled = !QUEUEABLE.has(f.status);
   box.addEventListener("change", () => { if (box.checked) picked.add(f.id); else picked.delete(f.id); tools(); });
-  pick.append(box, el("span", (f.status === "new" ? "Select " : "Already queued: ") + name, "jn-sr"));
+  const what = f.status === "failed" ? "Select to try again: " : QUEUEABLE.has(f.status) ? "Select " : "Already queued: ";
+  pick.append(box, el("span", what + name, "jn-sr"));
   li.append(pick);
   const body = el("div", undefined, "jn-row__body");
   const title = el("p", undefined, "jn-row__title");
@@ -92,7 +97,7 @@ function tools() {
   const n = picked.size;
   $("process").disabled = !n || busy;
   $("process").querySelector(".jn-button__label").textContent = n ? "Process " + plural(n, "selected post", "selected posts") : "Process selected";
-  const open = items.filter(f => f.status === "new");
+  const open = items.filter(f => QUEUEABLE.has(f.status));
   $("pick-all").checked = open.length > 0 && open.every(f => picked.has(f.id));
   $("pick-all").disabled = !open.length;
   const q = filters().toString();
@@ -120,11 +125,13 @@ function draw() {
 
 async function load(keepPage = false) {
   try {
+    const mine = ++asked;
     const d = await call("/api/favorites?" + filters().toString());
+    if (mine !== asked) return;  // a newer search answered first or is on its way
     items = d.items;
     if (!keepPage) shown = PAGE;
     for (const k of ["total", "latest", "new", "processed"]) $("n-" + k).textContent = d.counts[k].toLocaleString();
-    const keep = new Set(items.filter(f => f.status === "new").map(f => f.id));
+    const keep = new Set(items.filter(f => QUEUEABLE.has(f.status)).map(f => f.id));
     for (const id of [...picked]) if (!keep.has(id)) picked.delete(id);
     const last = d.imports[0];
     $("last-import").textContent = last ? "Last import " + last.imported_at.replace("T", " ").slice(0, 16) + ": " +
@@ -153,9 +160,13 @@ $("process").addEventListener("click", async () => {
   if (!picked.size) return;
   busy = true; tools();
   try {
-    const r = await call("/api/favorites/queue", {method: "POST", headers: {"Content-Type": "application/json"},
-                                                    body: JSON.stringify({ids: [...picked]})});
-    picked.clear();
+    const ids = [...picked], r = {new: 0, already_queued: 0};
+    for (let i = 0; i < ids.length; i += 1000) {  // in batches, so thousands of favorites go through
+      const part = await call("/api/favorites/queue", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                       body: JSON.stringify({ids: ids.slice(i, i + 1000)})});
+      r.new += part.new; r.already_queued += part.already_queued;
+      ids.slice(i, i + 1000).forEach(id => picked.delete(id));
+    }
     say(plural(r.new, "post", "posts") + " added to the queue." + (r.already_queued ? " " + r.already_queued + " were already there." : ""));
     load(true);
   } catch (e) { say(e.message, "error"); }
@@ -163,7 +174,7 @@ $("process").addEventListener("click", async () => {
 });
 
 $("pick-all").addEventListener("change", () => {
-  for (const f of items) if (f.status === "new") { if ($("pick-all").checked) picked.add(f.id); else picked.delete(f.id); }
+  for (const f of items) if (QUEUEABLE.has(f.status)) { if ($("pick-all").checked) picked.add(f.id); else picked.delete(f.id); }
   draw();
 });
 $("more").addEventListener("click", () => { shown += PAGE; draw(); });

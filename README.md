@@ -83,10 +83,10 @@ docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d   # link
 The *Favorites* page keeps the posts you saved on TikTok as a collection of their own. A favorite is not a job: nothing is downloaded until you pick posts and press *Process selected*, which puts them into the queue like pasted links.
 
 1. In the TikTok app: Profile, ☰, *Settings and privacy*, *Account*, *Download your data*. Choose **All data** (favorites are only in the full archive, not in *Activity*) and JSON or TXT. TikTok takes a few hours to a few days.
-2. On the *Favorites* page, choose the ZIP as it comes (or `user_data_tiktok.json`, or `Favorite Videos.txt`).
+2. On the *Favorites* page, choose the ZIP as it comes (or `user_data_tiktok.json`, or `Favorite Videos.txt`), up to 300 MB.
 3. Search and filter, then *Process selected*, or export the list as TXT (one link per line), CSV or JSON.
 
-Importing a newer archive adds only what is new; each import is logged with how many posts were new, already saved or skipped. Only TikTok post links are taken, nothing is fetched while importing, and queued favorites are downloaded with the same checks as every other link (see Security). Favorites are stored next to the queue in the `data` volume and stay when a video is deleted on TikTok or a job is removed. unsaid does not read the logged-in TikTok website; a sync through TikTok's Data Portability API is planned (#27).
+Importing a newer archive adds only what is new; each import is logged with how many posts were new, already saved or skipped. Only TikTok post links are taken, nothing is fetched while importing, and queued favorites are downloaded with the same checks as every other link (see Security). Favorites are stored next to the queue in the `data` volume and stay when a video is deleted on TikTok or a job is removed. unsaid does not read the logged-in TikTok website and does not use TikTok's Data Portability API (it needs an approved developer organization).
 
 ### Configuration
 
@@ -113,7 +113,7 @@ unsaid is built to run on a personal computer and to handle links it did not cho
 
 - **Only reachable from your computer.** The UI is published on `127.0.0.1` and answers only to `localhost`, which also blocks DNS-rebinding attacks from websites you visit.
 - **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response.
-- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
+- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. (Behind an HTTP proxy, set with `HTTPS_PROXY`, unsaid only sees the connection to the proxy; the proxy then has to refuse private addresses itself.) Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
 - **Uploads stay in their folder.** File names are cleaned, only image, video and audio types are accepted, and each file is limited to 1 GB. Results are always shown escaped.
 - **Locked-down containers.** They run as an unprivileged user on a read-only file system with all Linux capabilities dropped, `no-new-privileges`, and limits on memory and processes. The web container can only read the results.
 - **Pinned dependencies.** `uv.lock` pins every Python package and the image is built with `--locked`. Dependabot keeps the lock file and the base image up to date.
