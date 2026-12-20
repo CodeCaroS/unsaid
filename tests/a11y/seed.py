@@ -62,3 +62,17 @@ with jobs.Queue(root / "queue.db") as q:
         q.update(n, state="done", result=str(out / f"{name}.md"))
     q.add(["https://www.tiktok.com/@someone/video/7700000000000000098", "https://youtu.be/waiting1"])
     q.update(5, state="failed", error="This video is private", attempts=3)
+
+    # Favorites: one processed (the first video above), one queued, the rest only saved
+    from unsaid import favorites
+    from unsaid.importers.tiktok_export import normalize
+
+    store = favorites.Favorites(q.con)
+    links = [
+        ("https://www.tiktok.com/@studio.lena/video/770000000000000001", "2024-03-04 10:00:00"),
+        ("https://www.tiktokv.com/share/video/7600433038144736534/", "2024-03-03 10:00:00"),
+        ("https://www.tiktokv.com/share/video/7600542058285223190/", "2024-03-02 10:00:00"),
+        ("https://www.tiktok.com/@studio.lena/photo/7601142386068049174", "2024-03-01 10:00:00"),
+    ]
+    store.add([normalize(u, d) for u, d in links], "TikTok archive: demo.zip", skipped=1)
+    q.add(["https://www.tiktok.com/@/video/7600433038144736534"])

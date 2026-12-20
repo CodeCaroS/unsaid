@@ -250,3 +250,63 @@ def test_old_pages_redirect_to_the_start_page_with_their_filter(client):
     assert r.status_code == 301 and r.headers["location"] == "/?tag=css&channel=a"
     assert client.get("/found", follow_redirects=False).headers["location"] == "/"
     assert client.get("/api/found").status_code == 404 and client.get("/found.js").status_code == 404
+
+
+def _archive(tmp_path):
+    data = {
+        "Your Activity": {
+            "Favorite Videos": {
+                "FavoriteVideoList": [
+                    {"Date": "2024-03-02 10:00:00", "Link": "https://www.tiktokv.com/share/video/7600433038144736534/"},
+                    {"Date": "2024-03-01 10:00:00", "Link": "https://www.tiktokv.com/share/video/7600542058285223190/"},
+                    {"Date": "2024-03-01 10:00:00", "Link": "https://example.com/not-tiktok"},
+                ]
+            }
+        }
+    }
+    import zipfile
+
+    z = tmp_path / "TikTok_Data.zip"
+    with zipfile.ZipFile(z, "w") as w:
+        w.writestr("user_data_tiktok.json", json.dumps(data))
+    return z.read_bytes()
+
+
+def test_favorites_import_filter_queue_export(client, tmp_path):
+    assert "Favorites" in client.get("/favorites").text
+    assert client.get("/favorites.js").status_code == 200
+    up = {"file": ("TikTok_Data.zip", _archive(tmp_path), "application/zip")}
+    assert client.post("/api/favorites/import", files=up).status_code == 403  # needs the page header
+    r = client.post("/api/favorites/import", files=up, headers=H).json()
+    assert (r["added"], r["duplicates"], r["skipped"]) == (2, 0, 1)
+    assert client.post("/api/favorites/import", files=up, headers=H).json()["duplicates"] == 2
+    d = client.get("/api/favorites").json()
+    assert d["counts"]["total"] == 2 and d["counts"]["new"] == 2 and d["counts"]["latest"] == 0
+    assert client.get("/api/status").json()["counts"]["pending"] == 0  # importing queues nothing
+    first = next(x for x in d["items"] if x["external_id"] == "7600433038144736534")
+    r = client.post("/api/favorites/queue", json={"ids": [first["id"]]}, headers=H).json()
+    assert r == {"new": 1, "already_queued": 0}
+    assert client.post("/api/favorites/queue", json={"ids": [first["id"]]}, headers=H).json()["new"] == 0
+    st = client.get("/api/status").json()
+    assert (
+        st["counts"]["pending"] == 1 and st["jobs"][0]["input"] == "https://www.tiktok.com/@/video/7600433038144736534"
+    )
+    queued = client.get("/api/favorites?status=queued").json()["items"]
+    assert [x["id"] for x in queued] == [first["id"]]
+    assert client.get("/api/favorites?status=bogus").status_code == 400
+    assert len(client.get("/api/favorites?text=7600542058285223190").json()["items"]) == 1
+    txt = client.get("/api/favorites/export.txt?status=new")
+    assert txt.text == "https://www.tiktok.com/@/video/7600542058285223190\n"
+    assert "attachment" in txt.headers["content-disposition"]
+    assert client.get("/api/favorites/export.csv").text.count("\n") == 3
+    assert len(client.get("/api/favorites/export.json").json()["favorites"]) == 2
+    assert client.get("/api/favorites/export.exe").status_code == 404
+    assert client.delete(f"/api/favorites/{first['id']}", headers=H).json() == {"ok": True}
+    assert client.delete(f"/api/favorites/{first['id']}", headers=H).status_code == 404
+
+
+def test_favorites_import_refuses_other_files(client):
+    bad = {"file": ("notes.txt", b"nothing here", "text/plain")}
+    assert client.post("/api/favorites/import", files=bad, headers=H).status_code == 400
+    broken = {"file": ("x.zip", b"PK\x03\x04broken", "application/zip")}
+    assert client.post("/api/favorites/import", files=broken, headers=H).status_code == 400

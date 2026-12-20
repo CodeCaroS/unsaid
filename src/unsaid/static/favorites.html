@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Favorites · unsaid</title><link rel="icon" href="/logo.svg">
+<script src="/joinery/behaviors/theme-boot.js" data-key="unsaid-look"></script>
+<link rel="stylesheet" href="/joinery/css/joinery.css"><link rel="stylesheet" href="/app.css">
+<script type="module" src="/joinery/behaviors/auto.js"></script></head>
+<body class="jn-root">
+<header class="jn-appbar page">
+  <a class="jn-skip" href="#content">Skip to content</a>
+  <a class="jn-appbar__home" href="/"><span class="jn-appbar__logo"><img src="/logo.svg" alt="" width="32" height="32"></span><span class="jn-appbar__title"><mark class="jn-mark">un</mark>said</span></a>
+  <nav class="jn-appbar__nav" aria-label="Main"><ul class="jn-appbar__list">
+    <li><a class="jn-appbar__item" href="/">Queue and library</a></li>
+    <li><a class="jn-appbar__item" href="/favorites" aria-current="page">Favorites</a></li>
+  </ul></nav>
+  <div class="jn-appbar__end" data-look></div>
+</header>
+<main id="content" class="page" tabindex="-1">
+<h1 class="fav-title">Favorites</h1>
+<p class="lede">The posts you saved on TikTok, kept here whether unsaid has read them or not. Pick the ones it should read; they go into the queue.</p>
+
+<section class="fav-stats" aria-label="Counts">
+  <div class="jn-stat"><p class="jn-stat__label">Saved</p><p class="jn-stat__value" id="n-total">0</p></div>
+  <div class="jn-stat"><p class="jn-stat__label">New in the last import</p><p class="jn-stat__value" id="n-latest">0</p></div>
+  <div class="jn-stat"><p class="jn-stat__label">Not queued yet</p><p class="jn-stat__value" id="n-new">0</p></div>
+  <div class="jn-stat"><p class="jn-stat__label">Processed</p><p class="jn-stat__value" id="n-processed">0</p></div>
+</section>
+
+<section class="fav-import" aria-labelledby="import-title">
+  <h2 id="import-title">Import</h2>
+  <div class="jn-upload" id="drop">
+    <label class="jn-upload__zone"><input class="jn-upload__input" id="archive" type="file" accept=".zip,.json,.txt,application/zip,application/json,text/plain"><span class="jn-upload__label">Choose your TikTok data archive</span> <span class="jn-upload__hint">the ZIP as it comes, or user_data_tiktok.json, or Favorite Videos.txt</span></label>
+  </div>
+  <p class="jn-field__hint">In the TikTok app: Profile, ☰, Settings and privacy, Account, Download your data. Pick <b>All data</b>, as the favorites are only in the full archive, and the format JSON or TXT. Importing again later adds only what is new.</p>
+  <p class="quiet small" id="last-import"></p>
+</section>
+
+<div id="msg" role="status"></div>
+
+<section aria-labelledby="list-title" class="fav-list">
+<h2 id="list-title">Saved posts <span class="count" id="shown"></span></h2>
+<section class="jn-filterbar" aria-label="Filter the favorites">
+  <div class="jn-filterbar__controls">
+    <div class="jn-field search"><label class="jn-field__label" for="q">Search</label>
+      <input type="search" id="q" class="jn-field__control" placeholder="Channel, title, link or date"></div>
+    <div class="jn-field"><label class="jn-field__label" for="status">Show</label>
+      <select id="status" class="jn-field__control jn-select">
+        <option value="">All</option><option value="new">Not queued yet</option><option value="latest">New in the last import</option>
+        <option value="queued">In the queue</option><option value="processed">Processed</option><option value="failed">Failed</option>
+      </select></div>
+  </div>
+  <p class="jn-filterbar__result" id="result" role="status"></p>
+</section>
+<div class="fav-tools">
+  <div class="jn-check"><input class="jn-check__input" type="checkbox" id="pick-all"><label class="jn-check__label" for="pick-all">Select all shown that are not queued yet</label></div>
+  <button type="button" class="jn-button jn-button--primary" id="process" disabled><span class="jn-button__label">Process selected</span></button>
+  <p class="exports">Export what is shown: <a id="ex-txt" href="/api/favorites/export.txt">links (TXT)</a> <a id="ex-csv" href="/api/favorites/export.csv">table (CSV)</a> <a id="ex-json" href="/api/favorites/export.json">JSON</a></p>
+</div>
+<ul id="list" class="fav-rows"></ul>
+<div class="jn-more" id="more-box" hidden><p class="jn-more__status" id="more-status" role="status"></p>
+  <button type="button" class="jn-button jn-button--secondary" id="more"><span class="jn-button__label">Show more</span></button></div>
+<div id="empty"></div>
+</section>
+</main>
+<div class="jn-toast jn-toast--plain" id="toast" role="status" data-duration="2500"></div>
+<script src="/ui.js"></script>
+<script src="/favorites.js"></script>
+</body></html>
