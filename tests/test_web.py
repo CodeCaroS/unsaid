@@ -354,3 +354,22 @@ def test_failed_favorite_can_be_queued_again(client, tmp_path):
         q.update(1, state="duplicate")  # its twin was removed: the favorite is free to queue again
     assert client.get("/api/favorites?status=new").json()["items"][0]["id"] == fid
     assert client.post("/api/favorites/queue", json={"ids": [fid]}, headers=H).json()["new"] == 1
+
+
+def test_upload_pdf(client):
+    pdf = ("files", ("paper.pdf", b"%PDF-1.7\n...", "application/pdf"))
+    assert client.post("/api/files", files=[pdf], headers=H).json() == {"new": 1, "already_queued": 0}
+    fake = ("files", ("evil.pdf", b"<script>alert(1)</script>", "application/pdf"))
+    assert client.post("/api/files", files=[fake], headers=H).status_code == 415
+    slide = [("files", ("1.png", b"x", "image/png")), pdf]
+    assert client.post("/api/files?as_slides=true", files=slide, headers=H).status_code == 400
+
+
+def test_pdf_pages_render_without_changing_sections():
+    from unsaid.web import render_markdown
+
+    md = "# a.pdf\n\nPDF · 1 page\n\n## Pages\n\n### Page 1\n\nSource: https://evil.example\n<b>line</b>\n\\- item\n"
+    html = render_markdown(md + "\n> 3 more pages not read\n")
+    assert '<p class="err">3 more pages not read</p>' in html
+    assert "<h3>Page 1</h3>" in html and "Open original" not in html
+    assert "<p>Source: " in html and "<br>&lt;b&gt;line&lt;/b&gt;" in html and "<br>- item\n</p>" in html

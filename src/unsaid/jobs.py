@@ -36,7 +36,8 @@ from pathlib import Path
 from typing import ClassVar
 from urllib.parse import urlsplit
 
-from .net import UnsafeURL, check_url, guarded, open_url
+from .net import UnsafeURL, check_url, content_type, fetch_file, guarded, open_url
+from .pdf import PDFError, looks_like_pdf
 
 STATES = ("pending", "running", "done", "failed", "duplicate")
 MAX_ATTEMPTS = 3
@@ -274,6 +275,8 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
         raise Duplicate(f"tiktok:{tid}")
     if tid and "/photo/" in real:
         return _download_photos(real, tid, target), f"tiktok:{tid}"
+    if not tid and urlsplit(real).path.lower().endswith(".pdf"):
+        return _download_pdf(real, target, claim)
     import yt_dlp
 
     with yt_dlp.YoutubeDL(_ytdlp_options(target, writeinfojson=True)) as ydl:
@@ -285,6 +288,8 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
                 return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
             if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
                 raise
+            if not tid and _serves_pdf(real):  # a PDF behind a link without ".pdf", e.g. arxiv.org/pdf/2401.00001
+                return _download_pdf(real, target, claim)
             raise UnsafeURL(
                 "no supported video at this link (set UNSAID_ALLOW_GENERIC=1 to allow direct media links)"
             ) from ex
@@ -301,6 +306,39 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
         file = Path(done[0]["filepath"]) if done else Path(ydl.prepare_filename(info))
         if not file.exists():
             raise RuntimeError("nothing was downloaded (larger or longer than the limits?)")
+    return file, key
+
+
+def _serves_pdf(url: str) -> bool:
+    """Asks with HEAD (no GET to an unknown link, which could be a one-click "confirm" link)."""
+    try:
+        return content_type(url) == "application/pdf"
+    except UnsafeURL:
+        raise
+    except Exception:  # noqa: BLE001 - any other answer: not a PDF, the link stays unsupported
+        return False
+
+
+class NotAPDF(UnsafeURL):
+    """The link serves something other than a PDF."""
+
+
+def _download_pdf(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Path, str]:
+    """A direct link to a PDF: streamed to disk through the network guard, size and time capped,
+    and only kept when the first bytes are a PDF header. Deduplicated by content."""
+    max_mb = _env_int("UNSAID_MAX_DOWNLOAD_MB", 500)
+    stem = re.sub(r"[^\w.-]", "_", Path(urlsplit(url).path).stem)[:80].strip("._") or "document"
+    target.mkdir(parents=True, exist_ok=True)
+    file = target / f"{stem}.pdf"
+
+    def is_pdf(head: bytes, content_type: str) -> None:
+        if not looks_like_pdf(head):
+            raise NotAPDF(f"not a PDF ({content_type or 'unknown type'}): {url[:80]}")
+
+    digest = fetch_file(url, file, max_bytes=max_mb * 1024 * 1024, deadline=600, check_head=is_pdf)
+    key = f"pdf:{digest[:32]}"
+    if not claim(key):
+        raise Duplicate(key)
     return file, key
 
 
@@ -392,7 +430,9 @@ def title(j: Job) -> str:
             d = json.loads(c.read_text("utf-8"))
         except Exception:  # noqa: BLE001
             continue
-        text = (d.get("meta", {}).get("description") or d.get("description") or d.get("title") or "").strip()
+        meta = d.get("meta") if isinstance(d.get("meta"), dict) else {}
+        text = meta.get("description") or d.get("description") or d.get("title") or meta.get("title") or ""
+        text = text.strip() if isinstance(text, str) else ""
         if text:
             line = re.sub(r"\s+#\S+", "", text.splitlines()[0]).strip()
             return line[:110] + ("…" if len(line) > 110 else "")
@@ -494,7 +534,7 @@ def _drop_media(media_root: Path, i: int) -> None:
 
 def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_file: Path | None = None, **kw) -> int:
     """Processes pending jobs. Returns the number finished."""
-    from .cli import write_result
+    from .cli import summary, write_result
     from .core import read
 
     media_root = home() / "media"
@@ -537,7 +577,7 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
                 _drop_media(media_root, j.id)  # the caption is kept in the result
                 q.update(j.id, media=None)
             finished += 1
-            print(f"    done: {name}.md ({len(r.only_on_screen)} only on screen)", file=sys.stderr)
+            print(f"    done: {name}.md ({summary(r)})", file=sys.stderr)
         except Duplicate:
             q.update(j.id, state="duplicate", error=None)
             _drop_media(media_root, j.id)
@@ -548,7 +588,13 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
         except UnsafeURL as ex:
             # Not worth retrying: the link itself is refused
             q.update(j.id, state="failed", error=f"Refused: {ex}"[:500], key=None)
+            _drop_media(media_root, j.id)
             print(f"    refused: {ex}", file=sys.stderr)
+        except PDFError as ex:
+            # Broken, password-protected or too slow: the same file fails the same way again
+            q.update(j.id, state="failed", error=f"PDF: {ex}"[:500], key=None)
+            _drop_media(media_root, j.id)
+            print(f"    PDF not read: {ex}", file=sys.stderr)
         except Exception as ex:  # noqa: BLE001
             state = "failed" if j.attempts >= MAX_ATTEMPTS else "pending"
             q.update(j.id, state=state, error=f"{type(ex).__name__}: {ex}"[:500])

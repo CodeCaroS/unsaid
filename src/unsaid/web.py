@@ -36,11 +36,12 @@ from starlette.concurrency import run_in_threadpool
 
 from . import __version__
 from . import favorites as fav
-from .core import AUDIO, IMAGE, VIDEO
+from .core import AUDIO, IMAGE, PDF, VIDEO
 from .importers import tiktok_export
 from .jobs import STATES, Job, Queue, home, links_in_text, title
+from .pdf import looks_like_pdf
 
-ALLOWED_TYPES = VIDEO | IMAGE | AUDIO
+ALLOWED_TYPES = VIDEO | IMAGE | AUDIO | PDF
 MAX_FILE = 1024 * 1024 * 1024  # 1 GB per file
 MAX_FILES = 200  # per upload
 MAX_LINKS = 1000  # per submission
@@ -88,7 +89,15 @@ def channel_of(meta: dict, url: str | None) -> str:
 def _read(j: Job) -> dict:
     """What the library and the queue need from a finished job's result JSON."""
     channel = channel_of({}, _url(j))
-    empty = {"finds": [], "seconds": None, "channel": channel, "tags": [], "kind": None, "duration": None}
+    empty = {
+        "finds": [],
+        "seconds": None,
+        "channel": channel,
+        "tags": [],
+        "kind": None,
+        "duration": None,
+        "pages": None,
+    }
     if not j.result:
         return empty
     try:
@@ -112,6 +121,7 @@ def _read(j: Job) -> dict:
         "tags": tags_in(meta.get("description") or ""),
         "kind": d.get("kind"),
         "duration": duration if isinstance(duration, int | float) else None,
+        "pages": meta.get("page_count") if isinstance(meta.get("page_count"), int) else None,
     }
 
 
@@ -240,12 +250,15 @@ def render_markdown(md: str, title: str = "") -> str:
 
     With a title (the caption's first line), the file name moves below it as small print."""
     html: list[str] = []
-    section, in_list = "", False
+    section, in_list, in_page = "", False, False
     for line in md.splitlines():
+        if in_page and (not line.strip() or line.startswith(("#", "> "))):
+            html.append("</p>")
+            in_page = False
         if line.startswith("# ") and title and not html:
             html.append(f'<h1>{_escape(title)}</h1><p class="file quiet">{_escape(line[2:])}</p>')
             continue
-        if line.startswith("Source: http") and " " not in line[8:].strip():
+        if line.startswith("Source: http") and " " not in line[8:].strip() and not section:
             url = line[8:].strip()
             html.append(
                 f'<p class="source"><a href="{_escape(url)}" rel="noopener noreferrer" target="_blank">'
@@ -266,6 +279,13 @@ def render_markdown(md: str, title: str = "") -> str:
         if line.startswith("## "):
             section = line[3:].strip().lower()
             html.append(f"<h2>{_inline(line[3:])}</h2>")
+        elif line.startswith("### "):
+            html.append(f"<h3>{_inline(line[4:])}</h3>")  # a PDF page; never changes the section
+        elif line.strip() and section == "pages" and not line.startswith("> "):
+            # A PDF breaks lines where the page did: keep them, but as one paragraph
+            text = _inline(_unescape(line))
+            html.append(f"<br>{text}" if in_page else f"<p>{text}")
+            in_page = True
         elif line.startswith("# "):
             html.append(f"<h1>{_inline(line[2:])}</h1>")
         elif line.startswith("> "):
@@ -277,6 +297,8 @@ def render_markdown(md: str, title: str = "") -> str:
             html.append(f"<p>{_inline(_unescape(line))}</p>")
     if in_list:
         html.append("</ul>")
+    if in_page:
+        html.append("</p>")
     return "\n".join(html)
 
 
@@ -497,6 +519,7 @@ def app() -> FastAPI:
                     "tags": info["tags"],
                     "kind": info["kind"],
                     "duration": info["duration"],
+                    "pages": info["pages"],
                     "finds": info["finds"],
                     "thumb": info["thumb"],
                 }
@@ -520,9 +543,9 @@ def app() -> FastAPI:
         suffixes = [Path(_safe_name(f.filename or "")).suffix.lower() for f in files]
         for f, ext in zip(files, suffixes, strict=True):
             if ext not in ALLOWED_TYPES:
-                raise HTTPException(415, f"{_safe_name(f.filename or '')}: only images, videos or audio")
-        if as_slides and (any(e in VIDEO for e in suffixes) or not any(e in IMAGE for e in suffixes)):
-            raise HTTPException(400, "A slide set is images plus at most one audio file, without videos")
+                raise HTTPException(415, f"{_safe_name(f.filename or '')}: only images, videos, audio or PDFs")
+        if as_slides and (any(e in VIDEO | PDF for e in suffixes) or not any(e in IMAGE for e in suffixes)):
+            raise HTTPException(400, "A slide set is images plus at most one audio file, without videos or PDFs")
         if as_slides and sum(e in AUDIO for e in suffixes) > 1:
             raise HTTPException(400, "A slide set can have only one audio file")
         folder = upload_dir() / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
@@ -539,6 +562,8 @@ def app() -> FastAPI:
                 size = 0
                 with target.open("xb") as out:
                     while chunk := await f.read(1024 * 1024):
+                        if size == 0 and target.suffix.lower() in PDF and not looks_like_pdf(chunk):
+                            raise HTTPException(415, f"{name}: not a PDF, only named like one")
                         size += len(chunk)
                         if size > MAX_FILE:
                             raise HTTPException(413, f"{name}: larger than 1 GB")

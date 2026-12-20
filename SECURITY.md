@@ -20,6 +20,7 @@ unsaid is meant to run on your own computer, for you. Its defences are aimed at:
 - **links you paste** that point at your own machine or network (server-side request forgery),
 - **files and captions** that contain markup (cross-site scripting in the result view),
 - **a compromised dependency or parser** inside the container (non-root, read-only file system, no capabilities).
+- **hostile PDFs** (a crash, hang or memory blow-up in the PDF engine): PDFs are read in a separate process with a time and memory limit, without JavaScript, forms or attachments. Hidden text in a PDF's text layer is kept as text, it is not a defence against prompt injection.
 
 The web UI has no user accounts. If you expose it beyond `localhost`, set `UNSAID_PASSWORD` and put an
 HTTPS reverse proxy in front of it. See the Security section of the [README](README.md#security).

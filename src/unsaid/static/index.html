@@ -20,12 +20,12 @@
   <div class="jn-field">
     <label class="jn-field__label" for="links">Paste links</label>
     <textarea id="links" class="jn-field__control" rows="4" aria-describedby="links-hint" placeholder="https://www.tiktok.com/@…/video/…&#10;https://youtu.be/…"></textarea>
-    <p class="jn-field__hint" id="links-hint">From TikTok, YouTube, Instagram … any text works, the links are picked out. <span id="found-count">Ctrl + Enter adds them.</span></p>
+    <p class="jn-field__hint" id="links-hint">From TikTok, YouTube, Instagram …, or a link to a PDF. Any text works, the links are picked out. <span id="found-count">Ctrl + Enter adds them.</span></p>
     <p><button type="button" class="jn-button jn-button--primary" id="add"><span class="jn-button__label">Add links</span></button></p>
   </div>
   <div class="files">
     <div class="jn-upload" id="drop">
-      <label class="jn-upload__zone"><input class="jn-upload__input" id="files" type="file" accept="video/*,image/*,audio/*" multiple><span class="jn-upload__label">Or add your own files</span> <span class="jn-upload__hint">videos, images, audio; you can also drop them anywhere on this page</span></label>
+      <label class="jn-upload__zone"><input class="jn-upload__input" id="files" type="file" accept="video/*,image/*,audio/*,application/pdf,.pdf" multiple><span class="jn-upload__label">Or add your own files</span> <span class="jn-upload__hint">videos, images, audio, PDFs; you can also drop them anywhere on this page</span></label>
     </div>
     <div id="picked-box" hidden>
       <p id="picked"></p>

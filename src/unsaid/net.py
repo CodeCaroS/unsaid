@@ -21,12 +21,17 @@ Settings (environment variables):
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import http.client
 import ipaddress
 import os
 import socket
 import sys
+import threading
+import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
 from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
@@ -101,6 +106,92 @@ def open_url(url: str, method: str = "GET", timeout: float = 30, max_bytes: int 
         if max_bytes and len(data) > max_bytes:
             raise UnsafeURL(f"response larger than {max_bytes // (1024 * 1024)} MB")
         return r.geturl(), data
+
+
+def fetch_file(
+    url: str,
+    file: Path,
+    max_bytes: int,
+    deadline: float = 600,
+    check_head: Callable[[bytes, str], None] | None = None,
+    timeout: float = 30,
+) -> str:
+    """Streams a checked URL into `file`, following only checked redirects. Returns the SHA-256.
+
+    Stops (and deletes the file) when the body grows past max_bytes, when the whole download takes
+    longer than `deadline` seconds (a server that sends a trickle), or when check_head(first bytes,
+    content type) raises: the head is checked before anything is written."""
+    check_url(url)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    end = time.monotonic() + deadline
+    expired = threading.Event()
+    digest = hashlib.sha256()
+    size = 0
+    too_big = f"file larger than {max_bytes // (1024 * 1024)} MB"
+    try:
+        with _opener.open(req, timeout=timeout) as r:
+            # A read blocks until data comes; a server that sends one byte every 29 s never times out.
+            # The timer cuts the connection when the whole download is over time.
+            timer = threading.Timer(max(0.0, end - time.monotonic()), _cut, (r, expired))
+            timer.daemon = True
+            timer.start()
+            try:
+                length = r.headers.get("Content-Length")
+                if length and length.isdigit() and int(length) > max_bytes:
+                    raise UnsafeURL(too_big)
+                content_type = r.headers.get("Content-Type", "")
+                head, checked = b"", check_head is None
+                with file.open("wb") as out:
+                    while True:
+                        try:
+                            chunk = r.read1(1024 * 1024)
+                        except (OSError, ValueError, http.client.HTTPException):
+                            if expired.is_set():
+                                break
+                            raise
+                        if not chunk or expired.is_set():
+                            break
+                        size += len(chunk)
+                        if size > max_bytes:
+                            raise UnsafeURL(too_big)
+                        digest.update(chunk)
+                        if not checked:  # nothing is written before the first kilobyte passed the check
+                            head += chunk
+                            if len(head) < 1024:
+                                continue
+                            check_head(head, content_type)
+                            checked, chunk = True, head
+                        out.write(chunk)
+                    if expired.is_set():
+                        raise UnsafeURL(f"download took longer than {round(deadline)} s")
+                    if not checked and head:
+                        check_head(head, content_type)
+                        out.write(head)
+            finally:
+                timer.cancel()
+    except BaseException:
+        file.unlink(missing_ok=True)
+        raise
+    if not size:
+        file.unlink(missing_ok=True)
+        raise UnsafeURL("the link returned an empty file")
+    return digest.hexdigest()
+
+
+def _cut(response, expired: threading.Event) -> None:
+    """Ends a download from another thread: shutting the socket down wakes up a blocked read."""
+    expired.set()
+    sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
+    with contextlib.suppress(OSError, AttributeError):
+        sock.shutdown(socket.SHUT_RDWR)
+
+
+def content_type(url: str, timeout: float = 15) -> str:
+    """The Content-Type a checked URL answers a HEAD request with ("" when it gives none)."""
+    check_url(url)
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    with _opener.open(req, timeout=timeout) as r:
+        return r.headers.get("Content-Type", "").split(";")[0].strip().lower()
 
 
 # ---------------------------------------------------------------- connection guard
