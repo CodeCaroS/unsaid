@@ -30,9 +30,16 @@ def _time(t: float | None) -> str:
     return f"{m}:{s:02d}"
 
 
+def _pages(r: Result) -> str:
+    n = r.meta.get("page_count", len(r.pages))
+    return "1 page" if n == 1 else f"{n} pages"
+
+
 def to_markdown(r: Result) -> str:
     z = [f"# {Path(r.source).name or r.source}", ""]
-    info = [r.kind]
+    info = [r.kind.upper() if r.kind == "pdf" else r.kind]
+    if r.kind == "pdf":
+        info.append(_pages(r))
     if r.duration:
         info.append(_time(r.duration))
     if r.language:
@@ -73,6 +80,18 @@ def to_markdown(r: Result) -> str:
             mark = "🗣" if e["source"] == "speech" else "▣"
             z.append(f"- `{_time(e['t'])}` {mark} {e['text']}")
         z.append("")
+    elif r.kind == "pdf":
+        z += ["## Pages", ""]
+        for page in r.pages:
+            note = " · read with OCR" if page["source"] == "ocr" else ""
+            z += [f"### Page {page['page']}{note}", ""]
+            z += [plain(page["text"]) if page["text"].strip() else "(no text on this page)", ""]
+        if r.meta.get("pages_skipped"):
+            z += [f"> {r.meta['pages_skipped']} more pages not read (limit UNSAID_PDF_MAX_PAGES)", ""]
+        if r.meta.get("needs_ocr"):
+            z += [f"> {r.meta['needs_ocr']} pages have no text layer; run again with OCR to read them", ""]
+        if r.meta.get("chars_cut"):
+            z += [f"> {r.meta['chars_cut']} characters cut: the text was longer than unsaid keeps per PDF", ""]
     elif r.kind == "slides":
         z += ["## Slides", ""]
         current = None

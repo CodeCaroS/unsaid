@@ -10,7 +10,7 @@ let items = [], showAllTags = false;
 const expanded = new Set();     // cards whose finds are unfolded; kept across redraws
 let confirming = false, reloadWanted = false;  // no reload under an open "Remove?" question
 let refocus = null;             // after a filter chip is removed: the index of the chip to focus next
-const KINDS = {video: "Video", slides: "Photo post", image: "Image"};
+const KINDS = {video: "Video", slides: "Photo post", image: "Image", pdf: "PDF"};
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 const handle = c => c === "Own files" ? c : "@" + c.replace(/^@/, "");
 
@@ -137,8 +137,11 @@ function drawActive() {
   slot.replaceChildren(box);
 }
 
+const pages = n => n === 1 ? "1 page" : n + " pages";
+
 function finds(it) {
   const wrap = el("div", undefined, "jn-card__body");
+  if (it.kind === "pdf") { wrap.append(el("p", "PDF" + (it.pages ? " · " + pages(it.pages) : "") + ". Open it to read the text page by page.", "quiet")); return wrap; }
   if (!it.finds.length) { wrap.append(el("p", "Nothing only shown: everything on screen was also said.", "quiet")); return wrap; }
   const ul = el("ul", undefined, "finds");
   ul.setAttribute("aria-label", "Shown, never said");
@@ -189,7 +192,7 @@ function card(it, read) {
     const d = el("span", undefined, "jn-card__duration");
     d.append(el("span", "Duration ", "jn-sr"), clock(it.duration));
     media.append(d);
-  }
+  } else if (it.pages) media.append(el("span", pages(it.pages), "jn-card__duration"));
   const h = el("h3", undefined, "jn-card__title"); h.id = titleId;
   const a = el("a", it.title || "Untitled", "jn-card__link"); a.href = "/results/" + it.id; h.append(a);
   const meta = el("p", undefined, "jn-card__meta");

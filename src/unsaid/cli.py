@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .core import IMAGE, VIDEO, Result, find_media, read
+from .core import IMAGE, PDF, VIDEO, Result, find_media, read
 from .output import to_markdown
 
 
@@ -39,13 +39,20 @@ def write_result(out: Path, target: Path, r: Result, source_url: str | None = No
 
 
 def write_preview(target: Path, file: Path, width: int = 360) -> bool:
-    """A small JPEG for the library grid: a video frame at about 1 s, or the first image of a set.
+    """A small JPEG for the library grid: a video frame at about 1 s, the first image of a set, or page 1 of a PDF.
 
     Best effort: a missing preview never fails the job."""
     try:
         import cv2
         import numpy as np
 
+        if target.is_file() and target.suffix.lower() in PDF:
+            from .pdf import preview
+
+            data = preview(target, width)  # rendered in a child process, like the text
+            if data:
+                file.write_bytes(data)
+            return bool(data)
         img = None
         if target.is_dir():
             images = sorted(p for p in target.iterdir() if p.suffix.lower() in IMAGE)
@@ -95,6 +102,18 @@ def _update_index(index: Path, line: dict) -> None:
     tmp.replace(index)
 
 
+def summary(r: Result) -> str:
+    """One line on what was found, for the log."""
+    if r.kind == "pdf":
+        ocr = r.meta.get("pages_ocr", 0)
+        n = len(r.pages)
+        pages = "1 page" if n == 1 else f"{n} pages"
+        return f"{pages}, {r.meta.get('chars', 0)} characters" + (f", {ocr} read with OCR" if ocr else "")
+    return (
+        f"{len(r.segments)} speech segments, {len(r.screen_texts)} screen texts, {len(r.only_on_screen)} only on screen"
+    )
+
+
 def add_model_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument(
         "--model",
@@ -108,7 +127,7 @@ def add_model_args(ap: argparse.ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="unsaid",
-        description="OCR and transcript for images, photo-slide folders and videos. Runs locally.",
+        description="OCR and transcript for images, photo-slide folders, videos and PDFs. Runs locally.",
     )
     ap.add_argument("--version", action="version", version=f"unsaid {__version__}")
     ap.add_argument("paths", nargs="+", type=Path, help="files or folders")
@@ -126,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     targets = [t for p in a.paths for t in find_media(p)]
     if not targets:
-        print("No images or videos found.", file=sys.stderr)
+        print("No images, videos or PDFs found.", file=sys.stderr)
         return 1
 
     a.out.mkdir(parents=True, exist_ok=True)
@@ -140,11 +159,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"    skipped: {ex}", file=sys.stderr)
             continue
         write_result(a.out, target, r)
-        print(
-            f"    {len(r.segments)} speech segments, {len(r.screen_texts)} screen texts, "
-            f"{len(r.only_on_screen)} only on screen ({r.meta.get('seconds', 'cached')} s)",
-            file=sys.stderr,
-        )
+        print(f"    {summary(r)} ({r.meta.get('seconds', 'cached')} s)", file=sys.stderr)
     print(f"Done: {len(targets) - errors} processed, {errors} failed. Results in {a.out}/", file=sys.stderr)
     return 1 if errors and errors == len(targets) else 0
 

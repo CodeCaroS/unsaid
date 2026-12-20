@@ -30,7 +30,7 @@ def test_image_end_to_end(text_image, tmp_path):
 def test_nothing_found(tmp_path, capsys):
     (tmp_path / "notes.txt").write_text("x")
     assert cli.main([str(tmp_path)]) == 1
-    assert "No images or videos" in capsys.readouterr().err
+    assert "No images, videos or PDFs" in capsys.readouterr().err
 
 
 def test_heic_is_readable(text_image, tmp_path):

@@ -26,6 +26,8 @@ dependencies = [
     "av>=12,<19",
     # downloads links in the queue (TikTok, YouTube, …)
     "yt-dlp>=2025.1",
+    # PDFs: the text layer, and pages rendered for OCR when a page is a scan (PDFium, no JavaScript)
+    "pypdfium2>=5",
 ]
 
 [project.optional-dependencies]

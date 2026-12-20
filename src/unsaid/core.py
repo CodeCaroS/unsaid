@@ -17,6 +17,7 @@ from . import __version__
 VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
 AUDIO = {".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac"}
+PDF = {".pdf"}
 
 SCHEMA = "unsaid/1"
 
@@ -40,7 +41,7 @@ class Result:
     schema: str
     source: str
     sha256: str
-    kind: str  # "video" | "image" | "slides"
+    kind: str  # "video" | "image" | "slides" | "pdf"
     duration: float | None
     language: str | None
     transcript: str
@@ -49,6 +50,8 @@ class Result:
     only_on_screen: list[str]  # text that is only shown: lists, names, links, numbers
     timeline: list[dict]
     meta: dict = field(default_factory=dict)
+    # PDFs only: {"page": 1, "text": ..., "source": "text" | "ocr" | "empty"}, one per page read
+    pages: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -84,7 +87,7 @@ def cache_dir() -> Path:
 
 
 def read(path: str | os.PathLike, **kw) -> Result:
-    """Process a video, an image, or a folder of photo slides (images plus an optional audio file).
+    """Process a video, an image, a PDF, or a folder of photo slides (images plus an optional audio file).
 
     Keyword arguments are the fields of Settings: model, language, fps, transcribe, ocr, cache, force.
     """
@@ -94,9 +97,10 @@ def read(path: str | os.PathLike, **kw) -> Result:
         raise FileNotFoundError(p)
 
     if p.is_dir():
-        images, audio, videos = _scan_dir(p)
-        if videos:
-            raise ValueError(f"{p} contains videos. Use read_all() for whole folders.")
+        images, audio, videos, pdfs = _scan_dir(p)
+        if videos or pdfs:
+            what = "videos" if videos else "PDFs"
+            raise ValueError(f"{p} contains {what}, so it is not a slide set. Use read_all() for whole folders.")
         if not images:
             raise ValueError(f"{p} contains no images.")
         files = images + audio[:1]
@@ -107,12 +111,19 @@ def read(path: str | os.PathLike, **kw) -> Result:
             kind = "video"
         elif ext in IMAGE:
             kind = "image"
+        elif ext in PDF:
+            kind = "pdf"
         else:
             raise ValueError(f"Unsupported file type: {p.name}")
         files = [p]
 
     sha = _hash(files)
-    cache_file = cache_dir() / f"{sha[:20]}-{hashlib.sha256(s.key().encode()).hexdigest()[:8]}.json"
+    key = s.key()
+    if kind == "pdf":
+        from .pdf import max_pages
+
+        key += f"|pages={max_pages()}"  # a raised page limit must not return the old, shorter result
+    cache_file = cache_dir() / f"{sha[:20]}-{hashlib.sha256(key.encode()).hexdigest()[:8]}.json"
     if s.cache and not s.force and cache_file.exists():
         r = Result.from_dict(json.loads(cache_file.read_text("utf-8")))
         r.source = str(p)
@@ -123,6 +134,8 @@ def read(path: str | os.PathLike, **kw) -> Result:
         r = _video(p, sha, s)
     elif kind == "image":
         r = _slides(p, [p], None, sha, s, kind="image")
+    elif kind == "pdf":
+        r = _pdf(p, sha, s)
     else:
         r = _slides(p, images, audio[0] if audio else None, sha, s, kind="slides")
     r.meta.update(seconds=round(time.time() - t0, 1), version=__version__, model=s.model, fps=s.fps)
@@ -149,14 +162,12 @@ def find_media(root: Path) -> list[Path]:
     for d, subdirs, _names in os.walk(root):
         subdirs[:] = sorted(u for u in subdirs if not u.startswith("."))
         dp = Path(d)
-        images, audio, videos = _scan_dir(dp)
-        targets += videos
-        if images and dp != root:
-            targets.append(dp)  # subfolder with images = one slide set
-        elif images and audio and not videos:
-            targets.append(dp)  # images plus a sound track = one slide set
+        images, audio, videos, pdfs = _scan_dir(dp)
+        targets += videos + pdfs  # one result each
+        if images and not videos and not pdfs and (dp != root or audio):
+            targets.append(dp)  # a subfolder of images, or images plus a sound track = one slide set
         elif images:
-            targets += images  # loose images in the root folder, one by one
+            targets += images  # loose images next to videos or PDFs, or in the root folder: one by one
     return targets
 
 
@@ -174,6 +185,25 @@ def _video(p: Path, sha: str, s: Settings) -> Result:
     r.meta["frames_read"] = frames_read
     if error:
         r.meta["transcript_error"] = error
+    return r
+
+
+def _pdf(p: Path, sha: str, s: Settings) -> Result:
+    """Text layer per page; pages that are only a picture go through OCR (when OCR is on).
+
+    A PDF has no speech, so nothing is "only on screen": the text is in `pages`, one entry per page."""
+    from .pdf import read_pdf
+
+    doc = read_pdf(p, ocr=s.ocr)
+    r = _build(p, sha, "pdf", None, None, [], [])
+    r.pages = [{"page": x.number, "text": x.text, "source": x.source} for x in doc.pages]
+    r.meta.update(page_count=doc.page_count, pages_ocr=sum(x.source == "ocr" for x in doc.pages))
+    r.meta["chars"] = sum(len(x.text) for x in doc.pages)
+    for k in ("skipped", "needs_ocr", "chars_cut"):
+        if getattr(doc, k):
+            r.meta["pages_skipped" if k == "skipped" else k] = getattr(doc, k)
+    if doc.title:
+        r.meta["title"] = doc.title
     return r
 
 
@@ -332,13 +362,15 @@ def _build(p, sha, kind, duration, language, segs, screen) -> Result:
 
 
 def _scan_dir(d: Path):
-    images, audio, videos = [], [], []
+    images, audio, videos, pdfs = [], [], [], []
     for f in sorted(d.iterdir(), key=lambda x: _natural(x.name)):
         if not f.is_file() or f.name.startswith("."):
             continue
         ext = f.suffix.lower()
-        (images if ext in IMAGE else audio if ext in AUDIO else videos if ext in VIDEO else []).append(f)
-    return images, audio, videos
+        for group, exts in ((images, IMAGE), (audio, AUDIO), (videos, VIDEO), (pdfs, PDF)):
+            if ext in exts:
+                group.append(f)
+    return images, audio, videos, pdfs
 
 
 def _natural(name: str):

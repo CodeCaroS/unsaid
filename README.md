@@ -212,6 +212,23 @@ for path, r in read_all("clips/"):   # generator, r is a Result or an Exception
     ...
 ```
 
+## PDFs
+
+unsaid also reads PDFs: upload them in the web UI, paste a link to a PDF, or run `unsaid file.pdf` (folders work too, every PDF in them is one result).
+
+- **Pages with text** are read from the PDF's own text layer, which is exact and fast.
+- **Scanned pages** (a page that is only a picture, or whose text layer is unreadable junk from a broken font) are rendered at 200 dpi and read with the same OCR as images. The result marks them "read with OCR". `--no-ocr` skips them and says how many pages were left out.
+- **The result** has `kind: "pdf"` and a `pages[]` list with `page`, `text` and `source` (`text`, `ocr` or `empty`); `meta` holds `page_count`, `pages_ocr`, `chars` and the document `title` when the PDF has one. The Markdown has one section per page, and the library shows page 1 as the preview. A PDF has no speech, so `only_on_screen` stays empty.
+- **Links**: a link whose path ends in `.pdf`, or any link that turns out to serve a PDF (like `arxiv.org/pdf/…`), is downloaded through the same network guard as videos, at most `UNSAID_MAX_DOWNLOAD_MB` and 10 minutes, and only kept when the file starts with a PDF header. The same PDF under two links is processed once.
+
+Safety: PDFs are read in a separate process with a time limit and, on Linux, a memory limit, so a broken or hostile PDF fails its own job and the worker carries on. The PDF engine (PDFium through pypdfium2) runs no JavaScript, and forms and attachments are never touched. Password-protected PDFs are refused with a message. Text is capped at 100,000 characters per page and 2 million per PDF. Note that the text layer can contain text that is not visible on the page (white on white, or the hidden layer of a scanned PDF); unsaid keeps it, so check a PDF from an unknown source before you hand its text to a language model.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `UNSAID_PDF_MAX_PAGES` | `500` | pages read per PDF; the rest is skipped and counted in `meta.pages_skipped` |
+| `UNSAID_PDF_TIMEOUT` | `900` | seconds one PDF may take, OCR included |
+| `UNSAID_PDF_MEMORY_MB` | `4096` | memory limit of the PDF reader process on Linux, `0` for none |
+
 ## Output (schema `unsaid/1`)
 
 | Field | Content |

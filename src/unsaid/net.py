@@ -21,12 +21,15 @@ Settings (environment variables):
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import ipaddress
 import os
 import socket
 import sys
+import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
 from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
@@ -101,6 +104,50 @@ def open_url(url: str, method: str = "GET", timeout: float = 30, max_bytes: int 
         if max_bytes and len(data) > max_bytes:
             raise UnsafeURL(f"response larger than {max_bytes // (1024 * 1024)} MB")
         return r.geturl(), data
+
+
+def fetch_file(
+    url: str,
+    file: Path,
+    max_bytes: int,
+    deadline: float = 600,
+    check_head: Callable[[bytes, str], None] | None = None,
+    timeout: float = 30,
+) -> str:
+    """Streams a checked URL into `file`, following only checked redirects. Returns the SHA-256.
+
+    Stops (and deletes the file) when the body grows past max_bytes, when the whole download takes
+    longer than `deadline` seconds (a server that sends a trickle), or when check_head(first bytes,
+    content type) raises: the head is checked before anything is written."""
+    check_url(url)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    end = time.monotonic() + deadline
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with _opener.open(req, timeout=timeout) as r, file.open("wb") as out:
+            length = r.headers.get("Content-Length")
+            if length and length.isdigit() and int(length) > max_bytes:
+                raise UnsafeURL(f"file larger than {max_bytes // (1024 * 1024)} MB")
+            first = True
+            while chunk := r.read(1024 * 1024 if not first else 1024):
+                if first and check_head:
+                    check_head(chunk, r.headers.get("Content-Type", ""))
+                first = False
+                size += len(chunk)
+                if size > max_bytes:
+                    raise UnsafeURL(f"file larger than {max_bytes // (1024 * 1024)} MB")
+                if time.monotonic() > end:
+                    raise UnsafeURL(f"download took longer than {round(deadline)} s")
+                digest.update(chunk)
+                out.write(chunk)
+    except BaseException:
+        file.unlink(missing_ok=True)
+        raise
+    if not size:
+        file.unlink(missing_ok=True)
+        raise UnsafeURL("the link returned an empty file")
+    return digest.hexdigest()
 
 
 # ---------------------------------------------------------------- connection guard
