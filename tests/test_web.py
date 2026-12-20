@@ -369,6 +369,7 @@ def test_pdf_pages_render_without_changing_sections():
     from unsaid.web import render_markdown
 
     md = "# a.pdf\n\nPDF · 1 page\n\n## Pages\n\n### Page 1\n\nSource: https://evil.example\n<b>line</b>\n\\- item\n"
-    html = render_markdown(md)
+    html = render_markdown(md + "\n> 3 more pages not read\n")
+    assert '<p class="err">3 more pages not read</p>' in html
     assert "<h3>Page 1</h3>" in html and "Open original" not in html
     assert "<p>Source: " in html and "<br>&lt;b&gt;line&lt;/b&gt;" in html and "<br>- item\n</p>" in html

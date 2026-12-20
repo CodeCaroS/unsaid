@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -28,7 +29,11 @@ class Line:
 def _engine():
     from rapidocr import RapidOCR
 
-    return RapidOCR(params={"Global.log_level": "error"})
+    params = {"Global.log_level": "error"}
+    threads = os.environ.get("UNSAID_OCR_THREADS", "")
+    if threads.isdigit() and int(threads) > 0:  # set for the PDF reader process; default: all cores
+        params["EngineConfig.onnxruntime.intra_op_num_threads"] = int(threads)
+    return RapidOCR(params=params)
 
 
 def read_image(img: np.ndarray | str, min_score: float = 0.6, merge: bool = True) -> list[Line]:

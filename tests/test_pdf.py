@@ -195,7 +195,20 @@ def server(tmp_path, monkeypatch, text_pdf):
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
             self.end_headers()
-            self.wfile.write(data.get(self.path, b""))
+            try:
+                if self.path == "/slow.pdf":  # one byte at a time: never a socket timeout
+                    for _ in range(60):
+                        self.wfile.write(b"%")
+                        self.wfile.flush()
+                        time.sleep(0.25)
+                self.wfile.write(data.get(self.path, b""))
+            except OSError:
+                pass  # the client hung up, as it should
+
+        def do_HEAD(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf" if self.path.startswith("/pdf/") else "text/html")
+            self.end_headers()
 
         def log_message(self, *_a):
             pass
@@ -204,6 +217,7 @@ def server(tmp_path, monkeypatch, text_pdf):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
+    srv.server_close()
 
 
 def test_pdf_link_is_downloaded_and_deduplicated(server, tmp_path):
@@ -237,3 +251,34 @@ def test_pdf_link_checks_the_address(tmp_path, monkeypatch):
     monkeypatch.delenv("UNSAID_ALLOW_PRIVATE", raising=False)
     with pytest.raises(UnsafeURL):
         jobs.download("http://127.0.0.1:9/doc.pdf", tmp_path)
+
+
+def test_download_deadline_beats_a_trickle(server, tmp_path):
+    t0 = time.monotonic()
+    with pytest.raises(UnsafeURL, match="longer than"):
+        fetch_file(server + "/slow.pdf", tmp_path / "slow.pdf", max_bytes=1024 * 1024, deadline=1)
+    assert time.monotonic() - t0 < 8 and not (tmp_path / "slow.pdf").exists()
+
+
+def test_pdf_behind_a_link_without_pdf_ending(server):
+    assert jobs._serves_pdf(server + "/pdf/2401.00001")
+    assert not jobs._serves_pdf(server + "/unsubscribe?id=1")  # asked with HEAD only
+
+
+def test_link_that_is_no_pdf_fails_at_once(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    q = jobs.Queue()
+    q.add([server + "/page.pdf"])
+    jobs.work(q, tmp_path / "out")
+    j = q.jobs()[0]
+    assert j.state == "failed" and "not a PDF" in j.error and j.attempts == 1
+    assert not (tmp_path / "home" / "media" / str(j.id)).exists()
+
+
+def _out_of_memory():
+    raise RuntimeError("onnxruntime ... std::bad_alloc")
+
+
+def test_out_of_memory_in_the_child_is_a_pdf_error():
+    with pytest.raises(PDFError, match="memory"):
+        pdf.isolated(_out_of_memory, (), timeout=60)

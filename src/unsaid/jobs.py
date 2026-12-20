@@ -21,7 +21,6 @@ See net.py for the host rules.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import functools
 import json
 import os
@@ -37,7 +36,7 @@ from pathlib import Path
 from typing import ClassVar
 from urllib.parse import urlsplit
 
-from .net import UnsafeURL, check_url, fetch_file, guarded, open_url
+from .net import UnsafeURL, check_url, content_type, fetch_file, guarded, open_url
 from .pdf import PDFError, looks_like_pdf
 
 STATES = ("pending", "running", "done", "failed", "duplicate")
@@ -289,9 +288,8 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
                 return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
             if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
                 raise
-            if not tid:  # a PDF behind a link without ".pdf", e.g. arxiv.org/pdf/2401.00001
-                with contextlib.suppress(NotAPDF):
-                    return _download_pdf(real, target, claim)
+            if not tid and _serves_pdf(real):  # a PDF behind a link without ".pdf", e.g. arxiv.org/pdf/2401.00001
+                return _download_pdf(real, target, claim)
             raise UnsafeURL(
                 "no supported video at this link (set UNSAID_ALLOW_GENERIC=1 to allow direct media links)"
             ) from ex
@@ -309,6 +307,16 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
         if not file.exists():
             raise RuntimeError("nothing was downloaded (larger or longer than the limits?)")
     return file, key
+
+
+def _serves_pdf(url: str) -> bool:
+    """Asks with HEAD (no GET to an unknown link, which could be a one-click "confirm" link)."""
+    try:
+        return content_type(url) == "application/pdf"
+    except UnsafeURL:
+        raise
+    except Exception:  # noqa: BLE001 - any other answer: not a PDF, the link stays unsupported
+        return False
 
 
 class NotAPDF(UnsafeURL):
@@ -580,6 +588,7 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
         except UnsafeURL as ex:
             # Not worth retrying: the link itself is refused
             q.update(j.id, state="failed", error=f"Refused: {ex}"[:500], key=None)
+            _drop_media(media_root, j.id)
             print(f"    refused: {ex}", file=sys.stderr)
         except PDFError as ex:
             # Broken, password-protected or too slow: the same file fails the same way again

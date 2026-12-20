@@ -252,7 +252,7 @@ def render_markdown(md: str, title: str = "") -> str:
     html: list[str] = []
     section, in_list, in_page = "", False, False
     for line in md.splitlines():
-        if in_page and (not line.strip() or line.startswith("#")):
+        if in_page and (not line.strip() or line.startswith(("#", "> "))):
             html.append("</p>")
             in_page = False
         if line.startswith("# ") and title and not html:
@@ -281,7 +281,7 @@ def render_markdown(md: str, title: str = "") -> str:
             html.append(f"<h2>{_inline(line[3:])}</h2>")
         elif line.startswith("### "):
             html.append(f"<h3>{_inline(line[4:])}</h3>")  # a PDF page; never changes the section
-        elif line.strip() and section == "pages":
+        elif line.strip() and section == "pages" and not line.startswith("> "):
             # A PDF breaks lines where the page did: keep them, but as one paragraph
             text = _inline(_unescape(line))
             html.append(f"<br>{text}" if in_page else f"<p>{text}")

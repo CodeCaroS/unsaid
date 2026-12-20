@@ -32,6 +32,7 @@ MAX_SIDE = 8000  # pixels; a page "100 m long" must not become one huge bitmap
 MIN_CHARS = 20  # fewer letters and digits in the text layer: the page is a picture (a scan)
 MAX_PAGE_CHARS = 100_000  # a dense page of text has about 5,000
 MAX_TOTAL_CHARS = 2_000_000
+THREADS = 4  # for OCR in the child process
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ufffe\uffff]")
 
 
@@ -214,16 +215,30 @@ def _limit_memory(mb: int) -> None:
         resource.setrlimit(resource.RLIMIT_AS, (size, size))
 
 
+def _calm_down() -> None:
+    """Fewer threads and malloc arenas: each costs address space, and the memory limit counts that."""
+    for name in ("UNSAID_OCR_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(name, str(THREADS))
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").mallopt(-8, 2)  # M_ARENA_MAX = 2 (glibc only)
+    except (OSError, AttributeError):
+        pass
+
+
 def _child(conn, func, args: tuple, memory_mb: int) -> None:
     try:
+        _calm_down()
         _limit_memory(memory_mb)
         conn.send(("ok", func(*args)))
     except PDFError as ex:
         conn.send(("pdf", str(ex)))
-    except MemoryError:
-        conn.send(("pdf", f"needs more than {memory_mb} MB of memory (UNSAID_PDF_MEMORY_MB)"))
     except BaseException as ex:  # noqa: BLE001 - everything goes back to the parent as text
-        conn.send(("error", f"{type(ex).__name__}: {ex}"))
+        text = f"{type(ex).__name__}: {ex}"
+        if isinstance(ex, MemoryError) or "bad_alloc" in text:  # onnxruntime reports it as its own error
+            text = f"needs more than {memory_mb} MB of memory (UNSAID_PDF_MEMORY_MB)"
+        conn.send(("pdf", text[:400]))
     finally:
         conn.close()
 
@@ -231,8 +246,8 @@ def _child(conn, func, args: tuple, memory_mb: int) -> None:
 def isolated(func, args: tuple, timeout: float, memory_mb: int | None = None):
     """Runs func(*args) in a fresh child process and returns its result.
 
-    Raises PDFError when the child takes longer than `timeout` seconds, runs out of memory or dies
-    (a crash in PDFium); RuntimeError for any other error in the child."""
+    Raises PDFError for every failure: an error in the child, more than `timeout` seconds, running
+    out of memory, or the child dying (a crash in PDFium)."""
     memory_mb = _env_int("UNSAID_PDF_MEMORY_MB", 4096) if memory_mb is None else memory_mb
     ctx = multiprocessing.get_context("spawn")  # no fork: a clean process, also on Linux
     parent, child = ctx.Pipe(duplex=False)
@@ -254,9 +269,7 @@ def isolated(func, args: tuple, timeout: float, memory_mb: int | None = None):
         parent.close()
     if status == "ok":
         return value
-    if status == "pdf":
-        raise PDFError(value)
-    raise RuntimeError(value)
+    raise PDFError(value)  # the same file fails the same way again: no retries
 
 
 def read_pdf(path: str | os.PathLike, ocr: bool = True, limit: int | None = None) -> Document:
@@ -271,5 +284,5 @@ def preview(path: str | os.PathLike, width: int = 360) -> bytes | None:
     """Page 1 as a small JPEG, or None when that fails. Also in a child process."""
     try:
         return isolated(preview_here, (str(path), width), timeout=60)
-    except (PDFError, RuntimeError, OSError):
+    except (PDFError, OSError):
         return None
