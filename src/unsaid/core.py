@@ -229,6 +229,29 @@ def _kind(text: str) -> str:
     return "text"
 
 
+_WORD = re.compile(r"[^\W\d_]+")
+_RUN = re.compile(r"(\w)\1\1", re.IGNORECASE)
+_VOWEL = re.compile(r"[aeiouyäöüàáâèéêìíîòóôùúû]", re.IGNORECASE)
+
+
+def _noise_word(w: str) -> bool:
+    if len(w) < 4:
+        return False
+    if _RUN.search(w):  # WWWWW, Vwwwrinn: waveforms and level meters read as letters
+        return True
+    if len(set(w.lower())) <= len(w) * 0.3:  # very few different letters
+        return True
+    return len(w) >= 5 and not w.isupper() and not _VOWEL.search(w)  # Wrrnkt; all-caps HTTPS stays
+
+
+def is_noise(text: str) -> bool:
+    """A line OCR made up from a picture (waveform, meter), not text. Lines with digits always stay (9 dB)."""
+    if any(c.isdigit() for c in text):
+        return False
+    words = _WORD.findall(text)
+    return bool(words) and all(_noise_word(w) for w in words)
+
+
 def _norm(t: str) -> str:
     t = re.sub(r"[^\w ]", " ", t.lower())
     return re.sub(r"\s+", " ", t).strip()
@@ -267,6 +290,10 @@ def _is_overlay(s: ScreenText, silent: bool = False) -> bool:
     return (s.end - s.start) >= 2
 
 
+def _noise(s: ScreenText) -> bool:
+    return s.kind == "text" and is_noise(s.text)
+
+
 def _build(p, sha, kind, duration, language, segs, screen) -> Result:
     # Below 20 spoken words, the screen is the actual content
     silent = sum(len(x["text"].split()) for x in segs) < 20
@@ -274,7 +301,7 @@ def _build(p, sha, kind, duration, language, segs, screen) -> Result:
     seen = set()
     for s in screen:
         n = _norm(s.text)
-        if not s.spoken and s.kind != "handle" and _is_overlay(s, silent) and n not in seen:
+        if not s.spoken and s.kind != "handle" and _is_overlay(s, silent) and n not in seen and not _noise(s):
             seen.add(n)
             only.append(s.text)
 
@@ -282,7 +309,7 @@ def _build(p, sha, kind, duration, language, segs, screen) -> Result:
     timeline += [
         {"t": s.start, "source": "screen", "text": s.text}
         for s in screen
-        if s.start is not None and not s.spoken and _is_overlay(s, silent)
+        if s.start is not None and not s.spoken and _is_overlay(s, silent) and not _noise(s)
     ]
     timeline.sort(key=lambda z: z["t"])
 
