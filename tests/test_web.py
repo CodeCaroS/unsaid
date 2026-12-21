@@ -373,3 +373,101 @@ def test_pdf_pages_render_without_changing_sections():
     assert '<p class="err">3 more pages not read</p>' in html
     assert "<h3>Page 1</h3>" in html and "Open original" not in html
     assert "<p>Source: " in html and "<br>&lt;b&gt;line&lt;/b&gt;" in html and "<br>- item\n</p>" in html
+
+
+# ---------------------------------------------------------------- share to queue (inbox)
+
+TOKEN = "t" * 32
+BEARER = {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.fixture
+def inbox(tmp_path, monkeypatch):
+    import socket
+
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UNSAID_OUTPUT", str(tmp_path / "out"))
+    monkeypatch.setenv("UNSAID_INBOX_TOKEN", TOKEN)
+    real = socket.getaddrinfo
+
+    def fake(host, *a, **kw):  # tests run offline: public names resolve to a public address
+        if host.endswith(".example") or "tiktok" in host:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 443))]
+        return real(host, *a, **kw)
+
+    monkeypatch.setattr("unsaid.net.socket.getaddrinfo", fake)
+    return TestClient(app(), base_url="http://localhost")
+
+
+def test_inbox_off_without_token(client, monkeypatch):
+    assert client.post("/api/inbox", json={"url": "https://a.example/1"}, headers=BEARER).status_code == 404
+    monkeypatch.setenv("UNSAID_INBOX_TOKEN", "short")  # too short to be safe: stays off
+    c = TestClient(app(), base_url="http://localhost")
+    assert c.post("/api/inbox", json={"url": "https://a.example/1"}, headers=BEARER).status_code == 404
+
+
+def test_inbox_needs_the_token(inbox):
+    url = {"url": "https://vm.tiktok.com/abc/"}
+    assert inbox.post("/api/inbox", json=url).status_code == 401
+    assert inbox.post("/api/inbox", json=url, headers={"Authorization": "Bearer " + "x" * 32}).status_code == 401
+    assert inbox.post("/api/inbox", json=url, headers={"Authorization": f"Basic {TOKEN}"}).status_code == 401
+    assert inbox.get("/api/inbox", headers=BEARER).status_code == 405
+    assert jobs.Queue().counts()["pending"] == 0
+
+
+def test_inbox_adds_and_dedupes(inbox):
+    r = inbox.post("/api/inbox", json={"url": "https://vm.tiktok.com/abc/"}, headers=BEARER)
+    assert r.status_code == 202 and r.json() == {"new": 1, "already_queued": 0, "message": "Added to the unsaid queue"}
+    r = inbox.post("/api/inbox", json={"url": "https://vm.tiktok.com/abc/"}, headers=BEARER)
+    assert r.json()["new"] == 0 and r.json()["message"] == "Already in the unsaid queue"
+    # Android share text as plain text, with words around the link
+    text = "Look at this https://www.tiktok.com/@a/video/123 !"
+    r = inbox.post("/api/inbox", content=text, headers={**BEARER, "Content-Type": "text/plain"})
+    assert r.json()["new"] == 1
+    # a trailing slash in the phone's URL works too
+    assert inbox.post("/api/inbox/", json={"url": "https://a.example/s"}, headers=BEARER).status_code == 202
+    assert [j.input for j in jobs.Queue().jobs()][:2] == [
+        "https://vm.tiktok.com/abc/",
+        "https://www.tiktok.com/@a/video/123",
+    ]
+
+
+def test_inbox_works_with_password_and_without_page_header(inbox, monkeypatch):
+    monkeypatch.setenv("UNSAID_PASSWORD", "s3cret")
+    c = TestClient(app(), base_url="http://localhost")
+    r = c.post("/api/inbox", json={"url": "https://a.example/v"}, headers={**BEARER, "Origin": "https://evil.example"})
+    assert r.status_code == 202  # the token is the credential here
+    assert c.post("/api/links", json={"text": "https://a.example/w"}, headers=BEARER).status_code == 401
+
+
+def test_inbox_refuses_bad_links(inbox):
+    for body in ({"url": "no link here"}, {"url": "ftp://a.example/x"}, ["https://a.example/1"], {"url": 5}):
+        assert inbox.post("/api/inbox", json=body, headers=BEARER).status_code == 400, body
+    r = inbox.post("/api/inbox", json={"url": "http://127.0.0.1:8080/api/status"}, headers=BEARER)
+    assert r.status_code == 400 and "private or local" in r.json()["detail"] and r.json()["message"]
+    r = inbox.post("/api/inbox", json={"url": "https://user:pw@a.example/x"}, headers=BEARER)
+    assert r.status_code == 400
+    many = " ".join(f"https://a.example/{n}" for n in range(11))
+    assert inbox.post("/api/inbox", json={"text": many}, headers=BEARER).status_code == 413
+    assert jobs.Queue().counts()["pending"] == 0
+
+
+def test_inbox_size_limit(inbox):
+    big = "https://a.example/1 " + "x" * 9000
+    assert inbox.post("/api/inbox", content=big, headers={**BEARER, "Content-Type": "text/plain"}).status_code == 413
+
+
+def test_inbox_rate_limits(inbox):
+    for _ in range(25):  # no token at all, as any website could send: never pauses the inbox
+        assert inbox.post("/api/inbox", content="x").status_code == 401
+    assert inbox.post("/api/inbox", json={"url": "https://a.example/0"}, headers=BEARER).status_code == 202
+    bad = {"Authorization": "Bearer " + "x" * 32}
+    for _ in range(20):
+        assert inbox.post("/api/inbox", json={"url": "https://a.example/1"}, headers=bad).status_code == 401
+    # after 20 wrong tokens the inbox pauses, also for the right one
+    assert inbox.post("/api/inbox", json={"url": "https://a.example/1"}, headers=BEARER).status_code == 429
+
+
+def test_inbox_unknown_host_refused(inbox, monkeypatch):
+    c = TestClient(app(), base_url="http://attacker.example")
+    assert c.post("/api/inbox", json={"url": "https://a.example/1"}, headers=BEARER).status_code == 421

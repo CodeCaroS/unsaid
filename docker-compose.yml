@@ -16,8 +16,6 @@ x-hardening: &hardening
   init: true                       # forwards docker stop to the app, so a running job is put back cleanly
   stop_grace_period: 20s
   environment: &env
-    UNSAID_PASSWORD: ${UNSAID_PASSWORD:-}
-    UNSAID_WEB_HOSTS: ${UNSAID_WEB_HOSTS:-localhost,127.0.0.1,[::1]}
     UNSAID_ALLOWED_HOSTS: ${UNSAID_ALLOWED_HOSTS:-}
     UNSAID_MAX_DOWNLOAD_MB: ${UNSAID_MAX_DOWNLOAD_MB:-500}
     UNSAID_MAX_DURATION: ${UNSAID_MAX_DURATION:-3600}
@@ -33,6 +31,12 @@ services:
     <<: *hardening
     build: .
     command: ["unsaid-web", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      # settings only the web UI reads: changing them restarts only the web container, never the worker
+      <<: *env
+      UNSAID_PASSWORD: ${UNSAID_PASSWORD:-}
+      UNSAID_WEB_HOSTS: ${UNSAID_WEB_HOSTS:-localhost,127.0.0.1,[::1]}
+      UNSAID_INBOX_TOKEN: ${UNSAID_INBOX_TOKEN:-}   # share to queue from the phone, see the README
     ports:
       # only reachable from this computer; see the README before changing this
       - "${UNSAID_BIND:-127.0.0.1}:${UNSAID_PORT:-8080}:8080"
