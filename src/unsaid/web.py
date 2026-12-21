@@ -403,6 +403,11 @@ def _check_auth(request: Request, password: str) -> bool:
     return secrets.compare_digest(given.encode(), password.encode())
 
 
+def _inbox_error(status: int, text: str) -> JSONResponse:
+    """Errors of the inbox carry `message` too, so the phone's notification shows why a share failed."""
+    return JSONResponse({"detail": text, "message": f"unsaid: {text}"}, status_code=status)
+
+
 def app() -> FastAPI:
     api = FastAPI(title="unsaid", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     password = os.environ.get("UNSAID_PASSWORD") or None
@@ -414,16 +419,21 @@ def app() -> FastAPI:
     def _inbox_gate(request: Request) -> Response | None:
         """The inbox's own door: its token stands in for the password and the page header."""
         if inbox_token is None:
-            return JSONResponse({"detail": "Not Found"}, status_code=404)
+            return _inbox_error(404, "Not Found")
         if request.method != "POST":
-            return JSONResponse({"detail": "Method Not Allowed"}, status_code=405)
+            return _inbox_error(405, "Method Not Allowed")
+        header = request.headers.get("authorization", "")
+        if not header:
+            # Not counted: any website can send this (a simple cross-site POST), and it must not pause the inbox.
+            # A website cannot add an Authorization header without a CORS preflight, which unsaid never answers.
+            return _inbox_error(401, "Missing token")
         if inbox_failures.full():
-            return JSONResponse({"detail": "Too many wrong tokens, try again later"}, status_code=429)
-        if not inbox.token_ok(request.headers.get("authorization", ""), inbox_token):
+            return _inbox_error(429, "Too many wrong tokens, try again in 10 minutes")
+        if not inbox.token_ok(header, inbox_token):
             inbox_failures.hit()
-            return JSONResponse({"detail": "Wrong or missing token"}, status_code=401)
+            return _inbox_error(401, "Wrong token")
         if not inbox_shares.hit():
-            return JSONResponse({"detail": "Too many links at once, try again in a minute"}, status_code=429)
+            return _inbox_error(429, "More than 30 shares in a minute, try again shortly")
         return None
 
     @api.middleware("http")
@@ -431,7 +441,7 @@ def app() -> FastAPI:
         # 1. Only answer to known host names (blocks DNS rebinding from other websites)
         if hosts is not None and _host_only(request.headers.get("host", "")) not in hosts:
             return JSONResponse({"detail": "Unknown host. Set UNSAID_WEB_HOSTS to allow it."}, status_code=421)
-        is_inbox = request.url.path == "/api/inbox"
+        is_inbox = request.url.path in ("/api/inbox", "/api/inbox/")
         if is_inbox and (refused := _inbox_gate(request)):
             refused.headers["Cache-Control"] = "no-store"
             return refused
@@ -562,29 +572,32 @@ def app() -> FastAPI:
         return {"new": new, "already_queued": old}
 
     @api.post("/api/inbox", status_code=202)
+    @api.post("/api/inbox/", status_code=202, include_in_schema=False)
     async def inbox_add(request: Request):
         """A link shared from the phone (token checked in guard): checked like a download, then queued."""
         try:
             declared = int(request.headers.get("content-length") or 0)
         except ValueError:
-            raise HTTPException(400, "Bad Content-Length") from None
+            return _inbox_error(400, "Bad Content-Length")
         if declared > inbox.MAX_BODY:
-            raise HTTPException(413, "Too large: send only the link")
+            return _inbox_error(413, "Too large: send only the link")
         body = b""
         async for chunk in request.stream():
             body += chunk
             if len(body) > inbox.MAX_BODY:
-                raise HTTPException(413, "Too large: send only the link")
+                return _inbox_error(413, "Too large: send only the link")
         found = inbox.links_from(body, request.headers.get("content-type", ""))
         if not found:
-            raise HTTPException(400, "No link found in what was shared")
+            return _inbox_error(400, "No link found in what was shared")
         if len(found) > inbox.MAX_LINKS:
-            raise HTTPException(413, f"At most {inbox.MAX_LINKS} links at once")
+            return _inbox_error(413, f"At most {inbox.MAX_LINKS} links at once")
         for url in found:
             try:
                 await run_in_threadpool(check_url, url)
             except UnsafeURL as ex:
-                raise HTTPException(400, f"Refused: {ex}") from None
+                if str(ex).startswith("cannot resolve"):
+                    continue  # DNS is down for a moment: queue it, the worker checks again before downloading
+                return _inbox_error(400, f"Refused: {ex}")
         with Queue() as q:
             new, old = q.add(found)
         if new:

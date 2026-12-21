@@ -146,7 +146,7 @@ Then `docker compose up -d web`. Only the web container restarts; a video being 
   tailscale serve --bg 8080
   ```
 
-  unsaid is now at `https://<computer-name>.<your-tailnet>.ts.net` for your own devices only, encrypted, and the published port stays on `127.0.0.1`. Add that name to `UNSAID_WEB_HOSTS` (for example `UNSAID_WEB_HOSTS=localhost,127.0.0.1,[::1],my-pc.tail1234.ts.net`) and run `docker compose up -d web`. Tailscale asks once to turn on HTTPS certificates for your tailnet. `tailscale serve off` stops it. Do not use `tailscale funnel`: that puts unsaid on the public internet.
+  unsaid is now at `https://<computer-name>.<your-tailnet>.ts.net`, encrypted, for the devices in your tailnet only, and the published port stays on `127.0.0.1`. (Use your `UNSAID_PORT` if you changed it.) This opens the whole UI to the tailnet, not only the inbox, so set `UNSAID_PASSWORD` too, especially if you share devices or have others in your tailnet. Add the name to `UNSAID_WEB_HOSTS` (for example `UNSAID_WEB_HOSTS=localhost,127.0.0.1,[::1],my-pc.tail1234.ts.net`) and run `docker compose up -d web`. Tailscale asks once to turn on HTTPS certificates for your tailnet. `tailscale serve off` stops it. Do not use `tailscale funnel`: that puts unsaid on the public internet.
 - **Same Wi-Fi only.** Set `UNSAID_PASSWORD`, `UNSAID_BIND=0.0.0.0` and add the computer's IP address to `UNSAID_WEB_HOSTS` (see Security below), then `docker compose up -d web`. Windows asks whether to allow Docker on private networks. The address is `http://192.168.x.y:8080`. Without HTTPS the token travels readable over the Wi-Fi, so only use this on a network you trust, and not on public Wi-Fi.
 
 **3. Add the share action.**
@@ -155,7 +155,7 @@ Then `docker compose up -d web`. Only the web container restarts; a video being 
 
 1. New shortcut, name it **unsaid**. In its details (ⓘ) turn on *Show in Share Sheet* and let it receive *URLs* and *Text*.
 2. Add *Get Contents of URL*. URL: `https://<computer-name>.<your-tailnet>.ts.net/api/inbox` (or the Wi-Fi address). Method *POST*. Header `Authorization` with the value `Bearer <your token>`. Request body *JSON* with one field `url` (Text) set to *Shortcut Input*.
-3. Add *Get Dictionary Value* for the key `message`, then *Show Notification* with it.
+3. Add *Get Dictionary Value* for the key `message`, then *Show Notification* with it. Errors carry a `message` too, so the notification says why a share failed.
 
 In TikTok, tap *Share*, then *More* (or *Other*) to open the share sheet, and choose **unsaid**. The notification says *Added to the unsaid queue* or *Already in the unsaid queue*.
 
@@ -165,7 +165,7 @@ In TikTok, tap *Share*, then *More* (or *Other*) to open the share sheet, and ch
 2. Create a shortcut **unsaid**: method *POST*, the same URL, header `Authorization: Bearer <your token>`, request body *Custom text* with content type `text/plain` and the body `{shared}` (insert the variable). The inbox finds the link in whatever text TikTok shares.
 3. Let the shortcut show the response as a toast. It then appears in the share menu of other apps.
 
-**Answers** (handy when a shortcut does not work): `202` added (or already queued), `400` no link or a refused link (the reason is in `detail`), `401` wrong token, `404` inbox off, `413` more than 10 links or more than 8 KB, `421` unknown host name (add it to `UNSAID_WEB_HOSTS`), `429` too many requests: 30 shares a minute, and after 20 wrong tokens in 10 minutes the inbox pauses, also for the right token.
+**Answers** (handy when a shortcut does not work): `202` added (or already queued), `400` no link or a refused link (the reason is in `detail`), `401` missing or wrong token, `404` inbox off, `413` more than 10 links or more than 8 KB, `421` unknown host name (add it to `UNSAID_WEB_HOSTS`), `429` too many requests: 30 shares a minute, and after 20 wrong tokens in 10 minutes the inbox pauses, also for the right token. Requests without any token are refused but never counted, so a website you visit cannot pause the inbox. If DNS is down for a moment, the link is queued anyway and checked before it is downloaded.
 
 To try it from the computer:
 

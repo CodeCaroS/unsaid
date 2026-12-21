@@ -424,7 +424,9 @@ def test_inbox_adds_and_dedupes(inbox):
     text = "Look at this https://www.tiktok.com/@a/video/123 !"
     r = inbox.post("/api/inbox", content=text, headers={**BEARER, "Content-Type": "text/plain"})
     assert r.json()["new"] == 1
-    assert [j.input for j in jobs.Queue().jobs()] == [
+    # a trailing slash in the phone's URL works too
+    assert inbox.post("/api/inbox/", json={"url": "https://a.example/s"}, headers=BEARER).status_code == 202
+    assert [j.input for j in jobs.Queue().jobs()][:2] == [
         "https://vm.tiktok.com/abc/",
         "https://www.tiktok.com/@a/video/123",
     ]
@@ -442,7 +444,7 @@ def test_inbox_refuses_bad_links(inbox):
     for body in ({"url": "no link here"}, {"url": "ftp://a.example/x"}, ["https://a.example/1"], {"url": 5}):
         assert inbox.post("/api/inbox", json=body, headers=BEARER).status_code == 400, body
     r = inbox.post("/api/inbox", json={"url": "http://127.0.0.1:8080/api/status"}, headers=BEARER)
-    assert r.status_code == 400 and "private or local" in r.json()["detail"]
+    assert r.status_code == 400 and "private or local" in r.json()["detail"] and r.json()["message"]
     r = inbox.post("/api/inbox", json={"url": "https://user:pw@a.example/x"}, headers=BEARER)
     assert r.status_code == 400
     many = " ".join(f"https://a.example/{n}" for n in range(11))
@@ -456,6 +458,9 @@ def test_inbox_size_limit(inbox):
 
 
 def test_inbox_rate_limits(inbox):
+    for _ in range(25):  # no token at all, as any website could send: never pauses the inbox
+        assert inbox.post("/api/inbox", content="x").status_code == 401
+    assert inbox.post("/api/inbox", json={"url": "https://a.example/0"}, headers=BEARER).status_code == 202
     bad = {"Authorization": "Bearer " + "x" * 32}
     for _ in range(20):
         assert inbox.post("/api/inbox", json={"url": "https://a.example/1"}, headers=bad).status_code == 401
