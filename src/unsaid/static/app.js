@@ -55,8 +55,18 @@ function removeButton(j) {
     const yes = button("Yes, remove", "jn-button--danger jn-button--small", {"data-confirm": ""});
     const no = button("Keep", "jn-button--quiet jn-button--small");
     yes.addEventListener("click", async () => {
-      try { await call("/api/jobs/" + j.id, {method: "DELETE"}); setRead(j.id, false); refresh(); }
-      catch (e) { say(e.message, "error"); }
+      try { await call("/api/jobs/" + j.id, {method: "DELETE"}); }
+      catch (e) { say(e.message, "error"); return; }
+      // Close the question first: refresh() never redraws under an open one, so the row would stay forever
+      setRead(j.id, false);
+      const li = box.closest("li"), next = li?.nextElementSibling || li?.previousElementSibling;
+      li?.remove();
+      say("Removed " + (j.title || "#" + j.id));
+      lastDrawn = null; await refresh();
+      // Keep the keyboard in the list: the neighbour's Remove button, or the links field when it was the last one
+      const key = next?.querySelector("[data-key]")?.dataset.key;
+      const target = (key && $("groups").querySelector(`[data-key="${key}"]`)) || $("links");
+      target?.focus();
     });
     no.addEventListener("click", () => { box.replaceChildren(ask); ask.focus(); });
     box.replaceChildren(el("span", "Remove?", "confirm-q"), yes, no);
