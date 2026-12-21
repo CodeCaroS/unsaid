@@ -47,6 +47,25 @@ for (const path of PAGES) {
   if (!String(first).includes("skip")) fail(`${path} keyboard`, `first Tab goes to "${first}", not the skip link`);
   await page.close();
 }
+// Removing a queue entry (#39): the row goes away at once and the keyboard stays on the page.
+// Runs last because it changes the seeded queue.
+{
+  const page = await browser.newPage();
+  await page.goto(base + "/"); await page.waitForTimeout(500);
+  const failedRows = () => page.locator("section[aria-labelledby=group-failed] li").count();
+  const before = await failedRows();
+  if (!before) fail("/ remove", "the seed has no failed entry to remove");
+  else {
+    await page.locator("section[aria-labelledby=group-failed] button", { hasText: "Remove" }).first().click();
+    await page.locator("button", { hasText: "Yes, remove" }).click();
+    await page.waitForTimeout(1000);
+    if (await failedRows() !== before - 1) fail("/ remove", "the removed entry is still shown");
+    if (await page.locator("[data-confirm]").count()) fail("/ remove", 'the "Remove?" question stays open');
+    const focus = await page.evaluate(() => document.activeElement?.tagName);
+    if (focus === "BODY") fail("/ remove", "focus falls back to the page after removing");
+  }
+  await page.close();
+}
 await browser.close();
 console.log(failed ? `\n${failed} problems` : "No accessibility problems found");
 process.exit(failed ? 1 : 0);
