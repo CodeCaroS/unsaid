@@ -10,6 +10,7 @@ Settings (environment variables):
     UNSAID_WEB_HOSTS    host names the UI answers to, comma-separated (default: localhost,127.0.0.1,[::1]);
                         "*" turns the check off. Protects against DNS rebinding.
     UNSAID_OUTPUT       folder with the results (default: $UNSAID_HOME/results)
+    UNSAID_INBOX_TOKEN  turns on POST /api/inbox for a phone's share sheet (see inbox.py); off when empty
 """
 
 from __future__ import annotations
@@ -34,11 +35,12 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__
+from . import __version__, inbox
 from . import favorites as fav
 from .core import AUDIO, IMAGE, PDF, VIDEO
 from .importers import tiktok_export
 from .jobs import STATES, Job, Queue, home, links_in_text, title
+from .net import UnsafeURL, check_url
 from .pdf import looks_like_pdf
 
 ALLOWED_TYPES = VIDEO | IMAGE | AUDIO | PDF
@@ -405,14 +407,36 @@ def app() -> FastAPI:
     api = FastAPI(title="unsaid", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     password = os.environ.get("UNSAID_PASSWORD") or None
     hosts = _allowed_hosts()
+    inbox_token = inbox.token()
+    inbox_failures = inbox.RateLimit(20, 600)  # wrong tokens: then the inbox pauses for a while
+    inbox_shares = inbox.RateLimit(30, 60)
+
+    def _inbox_gate(request: Request) -> Response | None:
+        """The inbox's own door: its token stands in for the password and the page header."""
+        if inbox_token is None:
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        if request.method != "POST":
+            return JSONResponse({"detail": "Method Not Allowed"}, status_code=405)
+        if inbox_failures.full():
+            return JSONResponse({"detail": "Too many wrong tokens, try again later"}, status_code=429)
+        if not inbox.token_ok(request.headers.get("authorization", ""), inbox_token):
+            inbox_failures.hit()
+            return JSONResponse({"detail": "Wrong or missing token"}, status_code=401)
+        if not inbox_shares.hit():
+            return JSONResponse({"detail": "Too many links at once, try again in a minute"}, status_code=429)
+        return None
 
     @api.middleware("http")
     async def guard(request: Request, call_next):
         # 1. Only answer to known host names (blocks DNS rebinding from other websites)
         if hosts is not None and _host_only(request.headers.get("host", "")) not in hosts:
             return JSONResponse({"detail": "Unknown host. Set UNSAID_WEB_HOSTS to allow it."}, status_code=421)
+        is_inbox = request.url.path == "/api/inbox"
+        if is_inbox and (refused := _inbox_gate(request)):
+            refused.headers["Cache-Control"] = "no-store"
+            return refused
         # 2. Optional password
-        if password and request.url.path != "/health" and not _check_auth(request, password):
+        if password and not is_inbox and request.url.path != "/health" and not _check_auth(request, password):
             return Response(
                 "Password required",
                 status_code=401,
@@ -420,7 +444,8 @@ def app() -> FastAPI:
             )
         # 3. Changes only from this page: other websites cannot send the custom header without CORS,
         #    and unsaid never answers CORS requests
-        if request.method not in ("GET", "HEAD"):
+        #    (the inbox needs its token instead, which other websites cannot send either)
+        if request.method not in ("GET", "HEAD") and not is_inbox:
             origin = request.headers.get("origin")
             if request.headers.get("x-unsaid") != "1" or (
                 origin and _host_only(origin.split("://", 1)[-1]) != _host_only(request.headers.get("host", ""))
@@ -535,6 +560,38 @@ def app() -> FastAPI:
             raise HTTPException(413, f"At most {MAX_LINKS} links at once")
         new, old = q.add(found)
         return {"new": new, "already_queued": old}
+
+    @api.post("/api/inbox", status_code=202)
+    async def inbox_add(request: Request):
+        """A link shared from the phone (token checked in guard): checked like a download, then queued."""
+        try:
+            declared = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            raise HTTPException(400, "Bad Content-Length") from None
+        if declared > inbox.MAX_BODY:
+            raise HTTPException(413, "Too large: send only the link")
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > inbox.MAX_BODY:
+                raise HTTPException(413, "Too large: send only the link")
+        found = inbox.links_from(body, request.headers.get("content-type", ""))
+        if not found:
+            raise HTTPException(400, "No link found in what was shared")
+        if len(found) > inbox.MAX_LINKS:
+            raise HTTPException(413, f"At most {inbox.MAX_LINKS} links at once")
+        for url in found:
+            try:
+                await run_in_threadpool(check_url, url)
+            except UnsafeURL as ex:
+                raise HTTPException(400, f"Refused: {ex}") from None
+        with Queue() as q:
+            new, old = q.add(found)
+        if new:
+            message = "Added to the unsaid queue" if new == 1 else f"Added {new} links to the unsaid queue"
+        else:
+            message = "Already in the unsaid queue"
+        return {"new": new, "already_queued": old, "message": message}
 
     @api.post("/api/files")
     async def upload(files: list[UploadFile] = File(...), as_slides: bool = False, q: Queue = Depends(queue)):

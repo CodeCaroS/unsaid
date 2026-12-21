@@ -22,5 +22,9 @@ unsaid is meant to run on your own computer, for you. Its defences are aimed at:
 - **a compromised dependency or parser** inside the container (non-root, read-only file system, no capabilities).
 - **hostile PDFs** (a crash, hang or memory blow-up in the PDF engine): PDFs are read in a separate process with a time and memory limit, without JavaScript, forms or attachments. Hidden text in a PDF's text layer is kept as text, it is not a defence against prompt injection.
 
+The phone inbox (`POST /api/inbox`) is off unless `UNSAID_INBOX_TOKEN` is set. Its token can only add links,
+which then go through the same network checks as every other link. Anyone who has the token can fill your queue,
+so keep it out of shared screenshots and make a new one if a phone is lost.
+
 The web UI has no user accounts. If you expose it beyond `localhost`, set `UNSAID_PASSWORD` and put an
 HTTPS reverse proxy in front of it. See the Security section of the [README](README.md#security).

@@ -122,6 +122,57 @@ The *Favorites* page keeps the posts you saved on TikTok as a collection of thei
 
 Importing a newer archive adds only what is new; each import is logged with how many posts were new, already saved or skipped. Only TikTok post links are taken, nothing is fetched while importing, and queued favorites are downloaded with the same checks as every other link (see Security). Favorites are stored next to the queue in the `data` volume and stay when a video is deleted on TikTok or a job is removed. unsaid does not read the logged-in TikTok website and does not use TikTok's Data Portability API (it needs an approved developer organization).
 
+### Share from your phone
+
+Tap *Share* on a TikTok (or any video link) on your phone, pick **unsaid**, and the link lands in the queue on your computer. The phone talks to a small inbox, `POST /api/inbox`, that is off until you give it a secret token. The token can only add links: it cannot read results, change settings or delete anything. Links are checked like every other link (no private addresses, `UNSAID_ALLOWED_HOSTS` applies) and duplicates are caught as usual.
+
+**1. Turn the inbox on.** Make a token and put it into `.env`:
+
+```sh
+docker compose exec web python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+```ini
+UNSAID_INBOX_TOKEN=paste-the-token-here
+```
+
+Then `docker compose up -d web`. Only the web container restarts; a video being read keeps going. Tokens shorter than 24 characters are refused and the inbox stays off.
+
+**2. Let the phone reach your computer.** unsaid listens only on your computer by default. Pick one of these, never a port forward on your router:
+
+- **Tailscale (recommended, also away from home).** Install [Tailscale](https://tailscale.com/download) on the computer and the phone and sign in to both with the same account. Then on the computer:
+
+  ```sh
+  tailscale serve --bg 8080
+  ```
+
+  unsaid is now at `https://<computer-name>.<your-tailnet>.ts.net` for your own devices only, encrypted, and the published port stays on `127.0.0.1`. Add that name to `UNSAID_WEB_HOSTS` (for example `UNSAID_WEB_HOSTS=localhost,127.0.0.1,[::1],my-pc.tail1234.ts.net`) and run `docker compose up -d web`. Tailscale asks once to turn on HTTPS certificates for your tailnet. `tailscale serve off` stops it. Do not use `tailscale funnel`: that puts unsaid on the public internet.
+- **Same Wi-Fi only.** Set `UNSAID_PASSWORD`, `UNSAID_BIND=0.0.0.0` and add the computer's IP address to `UNSAID_WEB_HOSTS` (see Security below), then `docker compose up -d web`. Windows asks whether to allow Docker on private networks. The address is `http://192.168.x.y:8080`. Without HTTPS the token travels readable over the Wi-Fi, so only use this on a network you trust, and not on public Wi-Fi.
+
+**3. Add the share action.**
+
+*iPhone and iPad* (Shortcuts app):
+
+1. New shortcut, name it **unsaid**. In its details (ⓘ) turn on *Show in Share Sheet* and let it receive *URLs* and *Text*.
+2. Add *Get Contents of URL*. URL: `https://<computer-name>.<your-tailnet>.ts.net/api/inbox` (or the Wi-Fi address). Method *POST*. Header `Authorization` with the value `Bearer <your token>`. Request body *JSON* with one field `url` (Text) set to *Shortcut Input*.
+3. Add *Get Dictionary Value* for the key `message`, then *Show Notification* with it.
+
+In TikTok, tap *Share*, then *More* (or *Other*) to open the share sheet, and choose **unsaid**. The notification says *Added to the unsaid queue* or *Already in the unsaid queue*.
+
+*Android* ([HTTP Shortcuts](https://github.com/Waboodoo/HTTP-Shortcuts), free and open source):
+
+1. Create a variable, for example `shared`, and allow it to receive values shared from other apps (*Share into*).
+2. Create a shortcut **unsaid**: method *POST*, the same URL, header `Authorization: Bearer <your token>`, request body *Custom text* with content type `text/plain` and the body `{shared}` (insert the variable). The inbox finds the link in whatever text TikTok shares.
+3. Let the shortcut show the response as a toast. It then appears in the share menu of other apps.
+
+**Answers** (handy when a shortcut does not work): `202` added (or already queued), `400` no link or a refused link (the reason is in `detail`), `401` wrong token, `404` inbox off, `413` more than 10 links or more than 8 KB, `421` unknown host name (add it to `UNSAID_WEB_HOSTS`), `429` too many requests: 30 shares a minute, and after 20 wrong tokens in 10 minutes the inbox pauses, also for the right token.
+
+To try it from the computer:
+
+```sh
+curl -X POST http://localhost:8080/api/inbox -H "Authorization: Bearer <your token>" -H "Content-Type: application/json" -d "{\"url\": \"https://vm.tiktok.com/abc/\"}"
+```
+
 ### Configuration
 
 Copy `.env.example` to `.env`, change what you need, and run `docker compose up -d` again.
@@ -140,13 +191,14 @@ Copy `.env.example` to `.env`, change what you need, and run `docker compose up 
 | `UNSAID_ALLOW_PRIVATE` | `0` | `1` allows links into your own network, e.g. a NAS (only if you trust everyone who can add links) |
 | `UNSAID_BIND` | `127.0.0.1` | network address the UI is published on, see below |
 | `UNSAID_WEB_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the UI answers to |
+| `UNSAID_INBOX_TOKEN` | empty | turns on the inbox for sharing links from your phone (at least 24 characters), see [Share from your phone](#share-from-your-phone) |
 
 ## Security
 
 unsaid is built to run on a personal computer and to handle links it did not choose.
 
 - **Only reachable from your computer.** The UI is published on `127.0.0.1` and answers only to `localhost`, which also blocks DNS-rebinding attacks from websites you visit.
-- **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response.
+- **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. The phone inbox is the one exception: it needs its token instead, which other websites cannot send either, and it can only add links. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response.
 - **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. (Behind an HTTP proxy, set with `HTTPS_PROXY`, unsaid only sees the connection to the proxy; the proxy then has to refuse private addresses itself.) Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
 - **Uploads stay in their folder.** File names are cleaned, only image, video and audio types are accepted, and each file is limited to 1 GB. Results are always shown escaped.
 - **Locked-down containers.** They run as an unprivileged user on a read-only file system with all Linux capabilities dropped, `no-new-privileges`, and limits on memory and processes. The web container can only read the results.
