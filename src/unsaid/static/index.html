@@ -32,6 +32,8 @@
       <div class="jn-check" id="slides-box" hidden><input class="jn-check__input" type="checkbox" id="slides"><label class="jn-check__label" for="slides">These images are one post (a slide set)</label></div>
       <p><button type="button" class="jn-button jn-button--primary" id="upload"><span class="jn-button__label">Upload</span></button>
         <button type="button" class="jn-button jn-button--quiet" id="unpick"><span class="jn-button__label">Cancel</span></button></p>
+      <div class="jn-progress" id="upload-bar" hidden role="progressbar" aria-label="Upload" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="jn-progress__fill"></span></div>
+      <p class="quiet" id="upload-status" hidden></p>
     </div>
   </div>
 </section>
@@ -65,6 +67,8 @@
 </section>
 
 <ul id="grid" class="jn-card-grid"></ul>
+<div class="jn-more" id="more-box" hidden><p class="jn-more__status" id="more-status"></p>
+  <button type="button" class="jn-button jn-button--secondary" id="more"><span class="jn-button__label">Show more</span></button></div>
 <div id="lib-empty"></div>
 </section>
 <footer id="foot"></footer>

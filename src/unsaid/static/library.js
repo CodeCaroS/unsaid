@@ -6,7 +6,9 @@
 const {el, button, label, readSet, setRead, READ_KEY, clock, toast, copy} = unsaid;
 const $ = id => document.getElementById(id);
 const TAGS_SHOWN = matchMedia("(max-width: 600px)").matches ? 6 : 16;  // phones: the cards start sooner
+const PAGE = 60;                // cards drawn at once; more follow while scrolling
 let items = [], showAllTags = false;
+let found = [], shown = PAGE;   // the cards that match the filter, and how many of them are drawn
 const expanded = new Set();     // cards whose finds are unfolded; kept across redraws
 let confirming = false, reloadWanted = false;  // no reload under an open "Remove?" question
 let refocus = null;             // after a filter chip is removed: the index of the chip to focus next
@@ -35,7 +37,7 @@ function saveState() {
   const qs = p.toString();
   history.replaceState(null, "", qs ? "?" + qs : location.pathname);
 }
-const changed = () => { saveState(); draw(); };
+const changed = () => { shown = PAGE; saveState(); draw(); };
 
 function matches(it, read, skip) {
   if (skip !== "channel" && state.channel && it.channel !== state.channel) return false;
@@ -263,19 +265,44 @@ function draw() {
   const focusKey = document.activeElement?.dataset?.key;  // everything is rebuilt; keep the keyboard where it was
   const read = readSet();
   drawChannels(read); drawTags(read); drawActive();
-  const shown = items.filter(it => matches(it, read));
+  found = items.filter(it => matches(it, read));
   $("total").textContent = items.length ? plural(items.length, "entry", "entries") : "";
-  $("result").textContent = items.length ? shown.length + " of " + plural(items.length, "entry", "entries") : "";
-  $("grid").replaceChildren(...shown.map(it => card(it, read)));
+  $("result").textContent = items.length ? found.length + " of " + plural(items.length, "entry", "entries") : "";
+  $("grid").replaceChildren(...found.slice(0, shown).map(it => card(it, read)));
+  drawMore();
   $("lib-empty").replaceChildren(...!items.length
     ? [emptyState("Nothing finished yet", "Finished videos show up here as cards.")]
-    : !shown.length ? [emptyState("No card matches these filters", "Remove a filter above, or clear them all.")] : []);
+    : !found.length ? [emptyState("No card matches these filters", "Remove a filter above, or clear them all.")] : []);
   if (refocus !== null) {
     const xs = document.querySelectorAll("#active .jn-chip__remove");
     (xs[Math.min(refocus, xs.length - 1)] || $("q")).focus();
     refocus = null;
   } else if (focusKey) document.querySelector(`[data-key="${focusKey}"]`)?.focus();
 }
+
+function drawMore() {
+  $("more-box").hidden = found.length <= shown;
+  $("more-status").textContent = found.length > shown ? shown + " of " + found.length + " shown" : "";
+}
+function more() {
+  const read = readSet(), from = shown;
+  shown += PAGE;
+  $("grid").append(...found.slice(from, shown).map(it => card(it, read)));  // the cards above stay as they are
+  drawMore();
+}
+$("more").addEventListener("click", () => {
+  const next = $("grid").children.length;
+  more();
+  // The button may be gone now, or far below: go on with the first new card
+  $("grid").children[next]?.querySelector(".jn-card__link")?.focus({preventScroll: true});
+});
+// Scrolling near the end draws the next cards; the button is for the keyboard. After each batch the box is
+// observed anew, so it also fires when it is still in view.
+const near = new IntersectionObserver(entries => {
+  if (!entries.some(e => e.isIntersecting) || $("more-box").hidden) return;
+  more(); near.unobserve($("more-box")); near.observe($("more-box"));
+}, {rootMargin: "800px"});
+near.observe($("more-box"));
 
 let timer;
 $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { state.q = $("q").value.trim(); changed(); }, 120); });

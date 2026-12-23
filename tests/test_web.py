@@ -1,13 +1,17 @@
 """Web UI without models: queue, uploads, result pages and the request guards."""
 
 import json
+import os
+import re
+import shutil
+from importlib import resources
 
 import pytest
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
-from unsaid import jobs
+from unsaid import jobs, web
 from unsaid.web import app
 
 H = {"X-Unsaid": "1"}
@@ -54,6 +58,116 @@ def test_password(tmp_path, monkeypatch):
     assert c.get("/", auth=("x", "s3cret")).status_code == 200
 
 
+def test_wrong_passwords_are_limited(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UNSAID_PASSWORD", "s3cret")
+    web = app()
+    mine = TestClient(web, base_url="http://localhost")
+    cookie = mine.get("/", auth=("x", "s3cret")).headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert mine.get("/").status_code == 401  # the cookie does not replace the password
+
+    other = TestClient(web, base_url="http://localhost")
+    for _ in range(30):  # without a password: any website can cause this, so it does not count
+        assert other.get("/").status_code == 401
+    assert [other.get("/", auth=("x", "wrong")).status_code for _ in range(11)] == [401] * 10 + [429]
+    right = other.get("/", auth=("x", "s3cret"))
+    assert right.status_code == 429 and right.headers["retry-after"] == "60" and "set-cookie" not in right.headers
+    assert mine.get("/", auth=("x", "s3cret")).status_code == 200  # a browser that was signed in stays so
+    for guess in ("wrong", "s3cret"):  # /health is open, so it must not tell which one is right
+        r = other.get("/health", auth=("x", guess))
+        assert r.status_code == 200 and "set-cookie" not in r.headers
+
+
+def test_refused_requests_have_the_security_headers(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UNSAID_PASSWORD", "s3cret")
+    web = app()
+    local = TestClient(web, base_url="http://localhost")
+    for r in (
+        local.get("/"),
+        TestClient(web, base_url="http://attacker.example").get("/"),
+        local.post("/api/links", json={"text": "x"}, auth=("x", "s3cret")),
+        local.post("/api/inbox", json={}),
+    ):
+        assert r.status_code in (401, 403, 404, 421)
+        assert r.headers["x-frame-options"] == "DENY" and r.headers["cache-control"] == "no-store"
+        assert "require-trusted-types-for 'script'" in r.headers["content-security-policy"]
+
+
+@pytest.mark.parametrize(
+    ("password", "hosts", "words"),
+    [
+        (None, "localhost,127.0.0.1", []),
+        (None, "localhost,my-pc.local", ["no UNSAID_PASSWORD"]),
+        (None, "*", ["no UNSAID_PASSWORD"]),
+        ("pass123", "localhost", ["shorter than 15"]),
+        ("correct horse battery", "my-pc.local", []),
+    ],
+)
+def test_risky_settings_are_named_at_the_start(tmp_path, monkeypatch, capsys, password, hosts, words):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UNSAID_WEB_HOSTS", hosts)
+    if password:
+        monkeypatch.setenv("UNSAID_PASSWORD", password)
+    app()
+    err = capsys.readouterr().err
+    assert all(w in err for w in words) and bool(err) == bool(words)
+    assert not password or password not in err
+
+
+def test_too_large_requests_are_refused_before_reading(client, monkeypatch):
+    big = {**H, "Content-Type": "application/json", "Content-Length": str(3 * 1024 * 1024)}
+    assert client.post("/api/links", content=b"{}", headers=big).status_code == 413
+    huge = {**H, "Content-Length": str(400 * 1024 * 1024)}
+    assert client.post("/api/favorites/import", content=b"", headers=huge).status_code == 413
+    assert client.post("/api/links", content=iter([b"{}"]), headers=H).status_code == 411  # chunked, no length
+    free = shutil.disk_usage("/")._replace(free=1024**3)
+    monkeypatch.setattr("unsaid.web.shutil.disk_usage", lambda _p: free)
+    assert client.post("/api/files", content=b"", headers=huge).status_code == 507
+
+
+def test_unchanged_files_and_library_are_not_sent_again(client, tmp_path):
+    _done_job(tmp_path, ["Canva"], [{"text": "Canva", "kind": "text", "start": 1.0}])
+    (tmp_path / "out" / "r1.jpg").write_bytes(b"\xff\xd8\xff")
+    for url in (
+        "/",
+        "/app.js",
+        "/joinery/css/joinery.css",
+        "/joinery/behaviors/auto.js",
+        "/api/library",
+        "/results/1.jpg",
+    ):
+        first = client.get(url)
+        assert first.status_code == 200 and first.headers["cache-control"] == "private, no-cache", url
+        again = client.get(url, headers={"If-None-Match": first.headers["etag"]})
+        assert again.status_code == 304 and not again.content and again.headers["etag"] == first.headers["etag"], url
+    old = client.get("/api/library").headers["etag"]
+    with jobs.Queue() as q:
+        q.remove(1)
+    assert client.get("/api/library", headers={"If-None-Match": old}).status_code == 200
+    assert client.get("/api/status").headers["cache-control"] == "no-store"
+
+
+def test_text_is_compressed_and_the_css_is_one_file(client):
+    r = client.get("/joinery/css/joinery.css", headers={"Accept-Encoding": "gzip"})
+    assert r.headers["content-encoding"] == "gzip" and "accept-encoding" in r.headers["vary"].lower()
+    assert not re.search(r"^\s*@import", r.text, re.MULTILINE)
+    folder = resources.files("unsaid").joinpath("static/joinery/css")
+    for name in re.findall(r'@import "\./(.+?)"', folder.joinpath("joinery.css").read_text("utf-8")):
+        assert folder.joinpath(name).read_text("utf-8") in r.text, name
+
+
+def test_only_old_temp_files_are_cleared(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
+    old, new = web.temp_dir() / "old.zip", web.temp_dir() / "new.zip"
+    for f in (old, new):
+        f.write_bytes(b"x")
+    os.utime(old, (0, 0))
+    web._clear_old_temp_files()
+    assert not old.exists() and new.exists()
+
+
 def test_upload_as_slides_and_single(client, tmp_path):
     files = [
         ("files", ("01.png", b"x", "image/png")),
@@ -86,7 +200,7 @@ def test_result_page_is_escaped(client, tmp_path):
     assert "&lt;script&gt;" in html and "<script>alert" not in html
     assert '<mark class="jn-mark">&lt;b&gt;x&lt;/b&gt;</mark>' in html and '"onmouseover' not in html
     assert client.get("/results/1.json").json()["meta"]["description"] == "Title"
-    assert client.get("/api/status").json()["jobs"][0]["title"] == "Title"
+    assert client.get("/api/library").json()["items"][0]["title"] == "Title"
     assert client.get("/export.zip").content[:2] == b"PK"
 
 
@@ -139,13 +253,15 @@ def _done_job(tmp_path, only, screen):
         q.update(1, state="done", result=str(out / "r1.md"))
 
 
-def test_finds_in_status_and_found(client, tmp_path):
+def test_finds_in_library_not_in_status(client, tmp_path):
     screen = [
         {"text": "notion.so", "kind": "link", "start": 3.0},
         {"text": "Canva", "kind": "text", "start": 5.0},
     ]
     _done_job(tmp_path, ["notion.so", "Canva"], screen)
-    j = client.get("/api/status").json()["jobs"][0]
+    d = client.get("/api/status").json()
+    assert d["counts"]["done"] == 1 and d["jobs"] == []  # asked for every 4 s: finished jobs are only counted
+    j = client.get("/api/library").json()["items"][0]
     assert j["title"] == "Three tools"
     assert j["finds"] == [{"text": "notion.so", "kind": "link", "t": 3.0}, {"text": "Canva", "kind": "text", "t": 5.0}]
     lib = client.get("/api/library").json()["items"]
@@ -161,7 +277,7 @@ def test_scripts_are_served_and_nothing_else(client):
 
 def test_joinery_is_served_from_the_vendored_copy_only(client):
     css = client.get("/joinery/css/joinery.css")
-    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css") and "@import" in css.text
+    assert css.status_code == 200 and css.headers["content-type"].startswith("text/css") and ".jn-button" in css.text
     assert client.get("/joinery/css/components/card.css").status_code == 200
     js = client.get("/joinery/behaviors/auto.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")

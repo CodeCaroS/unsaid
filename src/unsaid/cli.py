@@ -61,7 +61,9 @@ def write_preview(target: Path, file: Path, width: int = 360) -> bool:
             # imdecode instead of imread: imread cannot open non-ASCII paths on Windows
             img = cv2.imdecode(np.fromfile(str(target), dtype=np.uint8), cv2.IMREAD_COLOR)
         elif target.is_file() and target.suffix.lower() in VIDEO:
-            cap = cv2.VideoCapture(str(target))
+            from .video import open_video
+
+            cap = open_video(str(target))
             try:
                 cap.set(cv2.CAP_PROP_POS_MSEC, 1000)
                 ok, img = cap.read()

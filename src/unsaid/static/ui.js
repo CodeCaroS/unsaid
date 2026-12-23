@@ -26,6 +26,23 @@ const unsaid = (() => {
     return d;
   }
 
+  // Like call(), with the progress of the upload in percent, which fetch() does not report
+  function upload(url, body, onProgress) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", url); x.setRequestHeader("X-Unsaid", "1");
+      x.upload.addEventListener("progress", e => { if (e.lengthComputable) onProgress(Math.floor(100 * e.loaded / e.total)); });
+      x.addEventListener("load", () => {
+        let d = {};
+        try { d = JSON.parse(x.responseText); } catch { /* no JSON: the status text has to do */ }
+        if (x.status >= 200 && x.status < 300) resolve(d);
+        else reject(new Error(typeof d.detail === "string" ? d.detail : x.statusText || "Upload failed"));
+      });
+      x.addEventListener("error", () => reject(new Error("The upload was interrupted. Is unsaid still running, and is there enough disk space?")));
+      x.send(body);
+    });
+  }
+
   // "Read" is the user's own bookkeeping (taken over into notes), so it lives in this browser
   const READ_KEY = "unsaid-read";
   function readSet() { try { return new Set(JSON.parse(localStorage.getItem(READ_KEY) || "[]")); } catch { return new Set(); } }
@@ -68,5 +85,5 @@ const unsaid = (() => {
   }
   document.querySelectorAll("[data-look]").forEach(slot => slot.append(lookSwitch()));
 
-  return {el, button, label, call, readSet, setRead, READ_KEY, clock, toast, copy};
+  return {el, button, label, call, upload, readSet, setRead, READ_KEY, clock, toast, copy};
 })();

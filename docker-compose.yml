@@ -15,6 +15,9 @@ x-hardening: &hardening
   restart: unless-stopped
   init: true                       # forwards docker stop to the app, so a running job is put back cleanly
   stop_grace_period: 20s
+  logging:                         # without a limit, Docker keeps every log line forever
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
   environment: &env
     UNSAID_ALLOWED_HOSTS: ${UNSAID_ALLOWED_HOSTS:-}
     UNSAID_MAX_DOWNLOAD_MB: ${UNSAID_MAX_DOWNLOAD_MB:-500}

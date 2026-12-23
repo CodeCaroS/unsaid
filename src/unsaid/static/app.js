@@ -3,7 +3,7 @@
 // Finished videos are cards in the library below (library.js). Markup: joinery's ListGroup, ListRow,
 // StatusTag, ListSummary, ProgressLine, StatusMessage, FileUpload and EmptyState.
 (() => {
-const {el, button, label, call, setRead} = unsaid;
+const {el, button, label, call, upload, setRead} = unsaid;
 const NAMES = {running: "Running", failed: "Failed", pending: "Waiting", duplicate: "Duplicates"};
 const TAG = {running: ["Reading", "running"], failed: ["Failed", "failed"], pending: ["Waiting", ""],
              duplicate: ["Duplicate", ""]};
@@ -171,12 +171,12 @@ async function refresh() {
   }
   // Rebuild only when something changed, and never under an open "Remove?" question
   const groups = $("groups");
-  const drawn = JSON.stringify([d.jobs.filter(j => j.state !== "done"), [...open]]);
+  const drawn = JSON.stringify([d.jobs, d.counts.done > 0, [...open]]);
   if (drawn === lastDrawn || groups.querySelector("[data-confirm]")) return footer(d);
   lastDrawn = drawn;
   const focusKey = document.activeElement?.dataset?.key;
   groups.replaceChildren();
-  if (!d.jobs.length) groups.append(howItWorks());
+  if (!d.jobs.length && !d.counts.done) groups.append(howItWorks());
   ORDER.forEach(s => groups.append(group(s, by[s])));
   if (focusKey) groups.querySelector(`[data-key="${focusKey}"]`)?.focus();
   footer(d);
@@ -238,11 +238,19 @@ $("upload").addEventListener("click", async () => {
   const fd = new FormData();
   picked.forEach(f => fd.append("files", f));
   const up = $("upload");
-  up.joinery?.set("loading", true); say("Uploading …");
+  const bar = $("upload-bar"), text = $("upload-status");
+  up.joinery?.set("loading", true); say("Uploading …");  // announced once; the percentage below is not
+  bar.hidden = text.hidden = false;
+  const progress = pct => {
+    if (bar.joinery) bar.joinery.set("value", pct); else bar.setAttribute("aria-valuenow", String(pct));
+    text.textContent = pct < 100 ? pct + " % uploaded" : "Uploaded, saving …";
+  };
+  progress(0);  // not where the last upload ended
   try {
-    const d = await call("/api/files?as_slides=" + $("slides").checked, {method: "POST", body: fd});
+    const d = await upload("/api/files?as_slides=" + $("slides").checked, fd, progress);
     say(d.new + " added to the queue"); pick([]); refresh();
   } catch (e) { say(e.message, "error"); }
+  bar.hidden = text.hidden = true; text.textContent = "";
   up.joinery?.set("loading", false);
 });
 
@@ -251,5 +259,8 @@ $("retry").addEventListener("click", async () => {
   catch (e) { say(e.message, "error"); }
 });
 
-refresh(); setInterval(refresh, 4000);
+refresh();
+// Nobody looks at a tab in the background: ask again once it is back
+setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 })();

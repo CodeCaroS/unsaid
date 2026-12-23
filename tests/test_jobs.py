@@ -1,5 +1,6 @@
 """Queue without network or models: downloading and reading are replaced."""
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -90,6 +91,106 @@ def test_interrupted_run_is_reopened(q):
     j = q.next()
     assert j.state == "running" and q.next() is None
     assert q.recover() == 1 and q.counts()["pending"] == 1
+
+
+def test_a_job_that_kills_the_worker_is_given_up(q, tmp_path, monkeypatch):
+    """Out of memory: the process is gone, Docker starts it again, and the same video is next."""
+
+    class Killed(BaseException):
+        pass
+
+    def read(p, **kw):
+        if "killer" in str(p):
+            raise Killed
+        return _result(str(p))
+
+    def fake_download(url, target, claim=None):
+        target.mkdir(parents=True, exist_ok=True)
+        f = target / (url.rsplit("/", 1)[-1] + ".mp4")
+        f.write_bytes(b"x")
+        return f, url
+
+    monkeypatch.setattr(jobs, "download", fake_download)
+    monkeypatch.setattr("unsaid.core.read", read)
+    q.add(["https://x/killer", "https://x/ok"])
+    kills = 0
+    for _ in range(10):
+        try:
+            jobs.work(q, tmp_path / "out")
+            break
+        except Killed:
+            kills += 1
+            j = q.get(1)
+            assert j.state == "running"  # nothing was cleaned up
+    assert kills == jobs.MAX_ATTEMPTS
+    assert q.get(1).state == "failed" and "memory" in q.get(1).error and q.get(2).state == "done"
+    assert not (jobs.home() / "media" / "1").exists()
+    assert q.retry() == 1 and q.get(1).attempts == 0
+
+
+def test_failed_attempts_are_not_counted_as_crashes(q):
+    q.add(["https://x/1"])
+    q.update(1, attempts=2, error="site busy")
+    q.next()
+    assert q.give_up() == [] and q.recover() == 1 and q.get(1).attempts == 2
+
+
+def test_only_links_wait_before_a_retry(q, tmp_path, monkeypatch):
+    waits = []
+    monkeypatch.setattr(jobs, "RETRY_WAITS", (30, 180))
+    postpone = q.postpone
+    monkeypatch.setattr(q, "postpone", lambda i, s: (waits.append(s), postpone(i, 0)))
+    monkeypatch.setattr(jobs, "download", lambda url, target, claim=None: 1 / 0)
+    q.add([str(tmp_path / "missing.png")])
+    jobs.work(q, tmp_path / "out")
+    assert waits == [0, 0]
+    q.add(["https://x/1"])
+    jobs.work(q, tmp_path / "out")
+    assert waits[2:] == [30, 180]
+
+
+def test_a_clean_stop_does_not_count_as_an_attempt(q, tmp_path, monkeypatch):
+    def stopped(p, **kw):
+        raise KeyboardInterrupt
+
+    f = tmp_path / "image.png"
+    f.write_bytes(b"x")
+    monkeypatch.setattr("unsaid.core.read", stopped)
+    q.add([str(f)])
+    for _ in range(5):
+        with pytest.raises(KeyboardInterrupt):
+            jobs.work(q, tmp_path / "out")
+    assert q.get(1).state == "pending" and q.get(1).attempts == 0
+
+
+def test_a_failed_job_waits_before_the_next_attempt(q):
+    q.add(["https://x/1", "https://x/2"])
+    j = q.next()
+    q.update(j.id, state="pending")
+    q.postpone(j.id, 60)
+    assert q.next().id == 2 and q.next() is None  # the first one is not due yet
+    assert 55 < q.next_in() <= 60
+    q.update(1, state="failed")
+    q.retry()  # asked for by hand: at once
+    assert q.next_in() == 0 and q.next().id == 1 and q.next_in() is None
+
+
+def test_an_older_queue_file_is_upgraded(tmp_path):
+    db = tmp_path / "old.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE jobs (id INTEGER PRIMARY KEY, input TEXT NOT NULL UNIQUE, key TEXT UNIQUE, "
+        "state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, media TEXT, result TEXT, "
+        "error TEXT, position REAL NOT NULL, created REAL NOT NULL, updated REAL NOT NULL)"
+    )
+    insert = "INSERT INTO jobs (input, position, created, updated) VALUES (?, 1, 1, 1)"
+    con.execute(insert, ("https://x/1",))
+    con.commit()
+    with jobs.Queue(db) as q, jobs.Queue(db):
+        con.execute(insert, ("https://x/2",))  # a worker that still runs the older version
+        con.commit()
+        assert q.next().id == 1 and q.next().id == 2
+    con.close()
 
 
 def test_local_file(q, tmp_path, monkeypatch):

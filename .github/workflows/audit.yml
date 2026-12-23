@@ -1,0 +1,30 @@
+# Known vulnerabilities in the locked dependencies: when a lock file changes, and once a week,
+# because new ones are found in versions that are already locked.
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [uv.lock, tests/a11y/package-lock.json, .github/workflows/audit.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Python packages (uv.lock)
+        run: |
+          uv export --locked --no-dev --extra web --no-emit-project -q -o /tmp/requirements.txt
+          # Ignored, one by one and with the reason:
+          #   CVE-2026-137940: division in Pillow's ImageMath, which unsaid never calls; no fixed version yet
+          uvx pip-audit -r /tmp/requirements.txt --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
+      - name: npm packages of the browser check
+        if: always()
+        working-directory: tests/a11y
+        run: npm audit --package-lock-only

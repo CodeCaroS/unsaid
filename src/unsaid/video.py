@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -32,11 +33,27 @@ def normalize(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+# The containers unsaid accepts, by FFmpeg's names, and local files only. FFmpeg picks the format by content,
+# not by name: a text file called clip.mp4 can be a playlist or a "concat" list that points to other files or
+# addresses. With these two options FFmpeg refuses everything else.
+MEDIA_FORMATS = "mov,mp4,m4a,matroska,webm,avi,mpegts,mpeg,flv,asf,mp3,aac,wav,ogg,flac"
+MEDIA_OPTIONS = {"format_whitelist": MEDIA_FORMATS, "protocol_whitelist": "file"}
+
+
+def open_video(path: str):
+    """cv2.VideoCapture through FFmpeg with MEDIA_OPTIONS. Always use this one, never cv2.VideoCapture."""
+    import cv2
+
+    # OpenCV takes FFmpeg options only from this variable. CAP_FFMPEG: no other backend with other rules
+    os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "|".join(f"{k};{v}" for k, v in MEDIA_OPTIONS.items())
+    return cv2.VideoCapture(path, cv2.CAP_FFMPEG)
+
+
 def frames(path: str, fps: float):
     """Yields (time, frame) every 1/fps seconds."""
     import cv2
 
-    cap = cv2.VideoCapture(path)
+    cap = open_video(path)
     if not cap.isOpened():
         raise ValueError(f"Cannot read video: {path}")
     source_fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -59,7 +76,7 @@ def frames(path: str, fps: float):
 def duration(path: str) -> float | None:
     import cv2
 
-    cap = cv2.VideoCapture(path)
+    cap = open_video(path)
     n, f = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS)
     cap.release()
     return round(n / f, 2) if n and f else None

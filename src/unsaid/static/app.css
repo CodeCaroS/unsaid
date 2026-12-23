@@ -92,3 +92,4 @@ footer#foot { margin-top: var(--jn-space-6); color: var(--jn-color-quiet); font-
 .fav-pick { display: inline-flex; align-items: center; justify-content: center; min-width: var(--jn-size-target); min-height: var(--jn-size-target); cursor: pointer; }
 .fav-row .jn-row__source .jn-status { margin-inline-end: var(--jn-space-1); }
 #empty:empty { display: none; }
+#upload-bar { margin-block-start: var(--jn-space-3); }

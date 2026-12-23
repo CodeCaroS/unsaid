@@ -21,6 +21,7 @@ skipped. No test downloads a Whisper model or touches the network.
 - Code is formatted and linted with ruff (configured in `pyproject.toml`); CI checks both.
 - Everything should keep working offline once the models are downloaded. Results never leave the machine.
 - Anything that fetches from the network goes through `unsaid.net` so the host checks apply.
+- Videos and sound are opened with `video.MEDIA_OPTIONS` (`video.open_video()`), so FFmpeg reads only real media files.
 - Anything the web UI shows that comes from a file, caption or link is escaped or set with `textContent`.
 - Run `docker compose build` before you open a pull request that touches the Dockerfile or the dependencies.
 - Update dependencies with `uv lock --upgrade-package <name>` and commit `uv.lock`.
