@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import sys
 import tempfile
 import time
 import zipfile
 from collections.abc import Iterator
+from functools import cache, lru_cache
 from importlib import resources
 from pathlib import Path
 
@@ -34,6 +37,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__, inbox
 from . import favorites as fav
@@ -47,7 +51,13 @@ ALLOWED_TYPES = VIDEO | IMAGE | AUDIO | PDF
 MAX_FILE = 1024 * 1024 * 1024  # 1 GB per file
 MAX_FILES = 200  # per upload
 MAX_LINKS = 1000  # per submission
-MAX_ARCHIVE = 300 * 1024 * 1024  # a TikTok data archive (without videos it is far smaller); /tmp in Docker is 512 MB
+MAX_ARCHIVE = 300 * 1024 * 1024  # a TikTok data archive (without videos it is far smaller)
+MAX_BODY = 2 * 1024 * 1024  # every other request: links as text, lists of ids
+UPLOADS = ("/api/files", "/api/favorites/import")
+DISK_RESERVE = 512 * 1024 * 1024  # stays free, so the queue's database can always be written
+ETA_JOBS = 200  # the time left is estimated from this many finished jobs
+MIN_PASSWORD = 15  # NIST SP 800-63B-4, for a password that is the only factor
+BROWSER_COOKIE = "unsaid-browser"
 
 
 def output_dir() -> Path:
@@ -60,6 +70,20 @@ def upload_dir() -> Path:
     p = home() / "uploads"
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def temp_dir() -> Path:
+    """Uploads while they arrive and ZIPs while they are built. Not /tmp: in Docker that is memory, and small."""
+    p = home() / "tmp"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _clear_old_temp_files() -> None:
+    """What a killed process left behind. Newer files may belong to another running unsaid-web."""
+    for p in temp_dir().iterdir():
+        if p.is_file() and time.time() - p.stat().st_mtime > 24 * 3600:
+            p.unlink(missing_ok=True)
 
 
 _info_cache: dict[tuple, dict] = {}
@@ -131,11 +155,11 @@ def _url(j: Job) -> str | None:
     return j.input if j.input.startswith(("http://", "https://")) else None
 
 
-def _estimate(jobs: list[Job], counts: dict[str, int]) -> int | None:
-    """Seconds until the queue is empty, from the real processing times of finished jobs (None if unknown)."""
-    times = [t for j in jobs if j.state == "done" and (t := _info(j)["seconds"])]
+def _estimate(q: Queue, counts: dict[str, int]) -> int | None:
+    """Seconds until the queue is empty, from the real processing times of the last finished jobs (None if unknown)."""
     left = counts["pending"] + counts["running"]
-    if not times or not left:
+    times = [t for j in q.latest_done(ETA_JOBS) if (t := _info(j)["seconds"])] if left else []
+    if not times:
         return None
     return round(sum(times) / len(times) * left)
 
@@ -308,8 +332,37 @@ def render_markdown(md: str, title: str = "") -> str:
 _JOINERY_FILE = re.compile(r"(?:css(?:/components)?/[a-z0-9-]+\.(css)|behaviors/[a-z0-9-]+\.js)")
 
 
+@cache  # only names from the package, and they never change while it runs
 def _asset(name: str) -> str:
     return resources.files("unsaid").joinpath("static", name).read_text("utf-8")
+
+
+_CSS_IMPORT = re.compile(r'^@import "\./([a-z0-9/-]+\.css)";$', re.MULTILINE)
+
+
+@lru_cache(maxsize=1)
+def _joinery_css() -> str:
+    """joinery.css only imports about 50 small files. Sent as one, the page needs one request instead of 50."""
+    return _CSS_IMPORT.sub(lambda m: _asset(f"joinery/css/{m.group(1)}"), _asset("joinery/css/joinery.css"))
+
+
+def _etag(content: bytes) -> str:
+    return f'W/"{hashlib.sha256(content).hexdigest()[:32]}"'  # weak: the same content, compressed or not
+
+
+def _revalidated(request: Request, response: Response, etag: str) -> Response:
+    """Lets the browser keep a response, but ask each time whether it is still current: 304 without a body if so."""
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    known = [t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",")]
+    if etag.removeprefix("W/") in known:
+        return Response(status_code=304, headers=headers)
+    response.headers.update(headers)
+    return response
+
+
+def _static(request: Request, body: str, media_type: str) -> Response:
+    response = Response(body, media_type=media_type)
+    return _revalidated(request, response, _etag(response.body))
 
 
 class Links(BaseModel):
@@ -328,11 +381,12 @@ def _favorite_items(q: Queue, store: fav.Favorites) -> list[dict]:
     jobs_by_key = store.jobs_by_key()
     latest = store.imports(1)
     latest_id = latest[0].id if latest else None
+    done = {j.id: j for j in q.jobs("done")}  # one query, not one per favorite
     items = []
     for f in store.all():
         status, job_id = fav.status_of(f, jobs_by_key)
         creator, title_ = f.creator, f.caption
-        if status == "processed" and job_id is not None and (j := q.get(job_id)):
+        if status == "processed" and (j := done.get(job_id)):
             info = _info(j)
             creator = creator or info["channel"]
             title_ = title_ or info["title"]
@@ -368,7 +422,8 @@ def _filter_favorites(items: list[dict], text: str, status: str) -> list[dict]:
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-        "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; "
+        "require-trusted-types-for 'script'; trusted-types 'none'"  # text can never become HTML in a script
     ),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -403,6 +458,35 @@ def _check_auth(request: Request, password: str) -> bool:
     return secrets.compare_digest(given.encode(), password.encode())
 
 
+def _setup_warnings(password: str | None, hosts: list[str] | None) -> list[str]:
+    """Settings that open the UI wider than its protection allows."""
+    found = []
+    if not password and (hosts is None or set(hosts) - {"localhost", "127.0.0.1", "[::1]"}):
+        found.append("UNSAID_WEB_HOSTS allows other host names, but there is no UNSAID_PASSWORD: set one")
+    if password and len(password) < MIN_PASSWORD:
+        found.append(f"UNSAID_PASSWORD is shorter than {MIN_PASSWORD} characters: use a few random words")
+    return found
+
+
+def _too_large(request: Request) -> Response | None:
+    """Refuses a body by its declared size, before anything of it is read. The server cuts a longer body off."""
+    if "transfer-encoding" in request.headers:
+        return JSONResponse({"detail": "Send the request with a Content-Length"}, status_code=411)
+    try:
+        size = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        return JSONResponse({"detail": "Bad Content-Length"}, status_code=400)
+    path = request.url.path
+    if path not in UPLOADS:
+        return JSONResponse({"detail": "Too large"}, status_code=413) if size > MAX_BODY else None
+    if path == "/api/favorites/import" and size > MAX_ARCHIVE + MAX_BODY:
+        return JSONResponse({"detail": "The archive is larger than 300 MB"}, status_code=413)
+    # An upload is on the disk twice for a moment: as it arrives, and in its folder
+    if size > MAX_BODY and size * 2 + DISK_RESERVE > shutil.disk_usage(temp_dir()).free:
+        return JSONResponse({"detail": "Not enough free disk space for this upload"}, status_code=507)
+    return None
+
+
 def _inbox_error(status: int, text: str) -> JSONResponse:
     """Errors of the inbox carry `message` too, so the phone's notification shows why a share failed."""
     return JSONResponse({"detail": text, "message": f"unsaid: {text}"}, status_code=status)
@@ -415,6 +499,29 @@ def app() -> FastAPI:
     inbox_token = inbox.token()
     inbox_failures = inbox.RateLimit(20, 600)  # wrong tokens: then the inbox pauses for a while
     inbox_shares = inbox.RateLimit(30, 60)
+    wrong_passwords = inbox.RateLimit(10, 60)
+    # Given to a browser once it sent the right password. It does not replace the password; it only keeps
+    # that browser signed in while someone else guesses and the limit refuses everybody new.
+    known_browser = secrets.token_urlsafe(32)
+    for w in _setup_warnings(password, hosts):
+        print(f"unsaid: {w}", file=sys.stderr)
+
+    def _is_known(request: Request) -> bool:
+        return secrets.compare_digest(request.cookies.get(BROWSER_COOKIE, "").encode(), known_browser.encode())
+
+    def _password_gate(request: Request) -> Response | None:
+        challenge = {"WWW-Authenticate": 'Basic realm="unsaid", charset="UTF-8"'}
+        if not request.headers.get("authorization"):
+            return Response("Password required", status_code=401, headers=challenge)
+        if wrong_passwords.full() and not _is_known(request):
+            # Also for the right password: otherwise the answer would still tell a guesser when it is right
+            text = "Too many wrong passwords, try again in a minute"
+            return Response(text, status_code=429, headers={"Retry-After": "60"})
+        if not _check_auth(request, password):
+            wrong_passwords.hit()
+            return Response("Password required", status_code=401, headers=challenge)
+        request.state.signed_in = True
+        return None
 
     def _inbox_gate(request: Request) -> Response | None:
         """The inbox's own door: its token stands in for the password and the page header."""
@@ -436,36 +543,43 @@ def app() -> FastAPI:
             return _inbox_error(429, "More than 30 shares in a minute, try again shortly")
         return None
 
-    @api.middleware("http")
-    async def guard(request: Request, call_next):
+    api.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+
+    def _refusal(request: Request) -> Response | None:
+        """Every check before a request reaches its route. None lets it through."""
         # 1. Only answer to known host names (blocks DNS rebinding from other websites)
         if hosts is not None and _host_only(request.headers.get("host", "")) not in hosts:
             return JSONResponse({"detail": "Unknown host. Set UNSAID_WEB_HOSTS to allow it."}, status_code=421)
-        is_inbox = request.url.path in ("/api/inbox", "/api/inbox/")
-        if is_inbox and (refused := _inbox_gate(request)):
-            refused.headers["Cache-Control"] = "no-store"
-            return refused
+        if request.url.path in ("/api/inbox", "/api/inbox/"):
+            return _inbox_gate(request)
         # 2. Optional password
-        if password and not is_inbox and request.url.path != "/health" and not _check_auth(request, password):
-            return Response(
-                "Password required",
-                status_code=401,
-                headers={"WWW-Authenticate": 'Basic realm="unsaid", charset="UTF-8"'},
-            )
+        if password and request.url.path != "/health" and (refused := _password_gate(request)):
+            return refused
         # 3. Changes only from this page: other websites cannot send the custom header without CORS,
         #    and unsaid never answers CORS requests
         #    (the inbox needs its token instead, which other websites cannot send either)
-        if request.method not in ("GET", "HEAD") and not is_inbox:
+        if request.method not in ("GET", "HEAD"):
             origin = request.headers.get("origin")
             if request.headers.get("x-unsaid") != "1" or (
                 origin and _host_only(origin.split("://", 1)[-1]) != _host_only(request.headers.get("host", ""))
             ):
                 return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
-        response = await call_next(request)
+            # 4. Nothing larger than its route takes
+            return _too_large(request)
+        return None
+
+    @api.middleware("http")
+    async def guard(request: Request, call_next):
+        refused = _refusal(request)
+        response = refused or await call_next(request)
         for k, v in SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)
-        if request.url.path.startswith("/api/"):
-            response.headers["Cache-Control"] = "no-store"
+        if refused or request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        # Only after the gate: on a path without it, the cookie would tell a guesser when the password is right
+        if getattr(request.state, "signed_in", False) and not _is_known(request):
+            https = request.url.scheme == "https"
+            response.set_cookie(BROWSER_COOKIE, known_browser, httponly=True, samesite="strict", secure=https)
         return response
 
     def queue() -> Iterator[Queue]:
@@ -479,8 +593,8 @@ def app() -> FastAPI:
         return j
 
     @api.get("/", response_class=HTMLResponse)
-    def start():
-        return _asset("index.html")
+    def start(request: Request):
+        return _static(request, _asset("index.html"), "text/html; charset=utf-8")
 
     @api.get("/library")
     @api.get("/found")
@@ -490,39 +604,40 @@ def app() -> FastAPI:
         return RedirectResponse("/" + (f"?{query}" if query else ""), status_code=301)
 
     @api.get("/favorites", response_class=HTMLResponse)
-    def favorites_page():
-        return _asset("favorites.html")
+    def favorites_page(request: Request):
+        return _static(request, _asset("favorites.html"), "text/html; charset=utf-8")
 
     @api.get("/{name}.js")
-    def script(name: str):
+    def script(name: str, request: Request):
         if name not in ("app", "library", "result", "ui", "favorites"):
             raise HTTPException(404)
-        return Response(_asset(f"{name}.js"), media_type="text/javascript; charset=utf-8")
+        return _static(request, _asset(f"{name}.js"), "text/javascript; charset=utf-8")
 
     @api.get("/joinery/{path:path}")
-    def joinery(path: str):
+    def joinery(path: str, request: Request):
         """The vendored joinery core (scripts/vendor-joinery.sh): its CSS and behaviors, nothing else."""
         m = _JOINERY_FILE.fullmatch(path)
         if not m:
             raise HTTPException(404)
         try:
-            body = _asset(f"joinery/{path}")
+            body = _joinery_css() if path == "css/joinery.css" else _asset(f"joinery/{path}")
         except FileNotFoundError:
             raise HTTPException(404) from None
         media = "text/css" if m.group(1) else "text/javascript"
-        return Response(body, media_type=f"{media}; charset=utf-8")
+        return _static(request, body, f"{media}; charset=utf-8")
 
     @api.get("/app.css")
-    def app_css():
-        return Response(_asset("app.css"), media_type="text/css; charset=utf-8")
+    def app_css(request: Request):
+        return _static(request, _asset("app.css"), "text/css; charset=utf-8")
 
     @api.get("/logo.svg")
-    def logo():
-        return Response(_asset("logo.svg"), media_type="image/svg+xml")
+    def logo(request: Request):
+        return _static(request, _asset("logo.svg"), "image/svg+xml")
 
     @api.get("/api/status")
     def status(q: Queue = Depends(queue)):
-        jobs = q.jobs()
+        """What the page asks for every few seconds: the counts, and every job that is not finished.
+        The finished ones are in /api/library."""
         counts = q.counts()
         items = [
             {
@@ -532,15 +647,13 @@ def app() -> FastAPI:
                 "attempts": j.attempts,
                 "error": j.error,
                 "title": _info(j)["title"],
-                "has_result": bool(j.result),
-                "finds": _info(j)["finds"],
             }
-            for j in jobs
+            for j in q.unfinished()
         ]
-        return {"counts": counts, "jobs": items, "eta": _estimate(jobs, counts), "version": __version__}
+        return {"counts": counts, "jobs": items, "eta": _estimate(q, counts), "version": __version__}
 
     @api.get("/api/library")
-    def library(q: Queue = Depends(queue)):
+    def library(request: Request, q: Queue = Depends(queue)):
         """Every finished job with what the grid shows and filters by, newest first."""
         items = []
         for j in reversed(q.jobs("done")):
@@ -559,7 +672,8 @@ def app() -> FastAPI:
                     "thumb": info["thumb"],
                 }
             )
-        return {"items": items}
+        response = JSONResponse({"items": items})
+        return _revalidated(request, response, _etag(response.body))
 
     @api.post("/api/links")
     def add_links(body: Links, q: Queue = Depends(queue)):
@@ -684,7 +798,7 @@ def app() -> FastAPI:
     @api.post("/api/favorites/import")
     async def favorites_import(file: UploadFile = File(...), s: fav.Favorites = Depends(store)):
         name = _safe_name(file.filename or "")
-        fd, tmp = tempfile.mkstemp(suffix=Path(name).suffix[:10], dir=upload_dir())
+        fd, tmp = tempfile.mkstemp(suffix=Path(name).suffix[:10], dir=temp_dir())
         try:
             size = 0
             with os.fdopen(fd, "wb") as out:
@@ -755,12 +869,14 @@ def app() -> FastAPI:
         return FileResponse(p, media_type="application/json", filename=p.name)
 
     @api.get("/results/{i:int}.jpg")
-    def result_jpg(j: Job = Depends(job)):
-        return FileResponse(_result_file(j, ".jpg"), media_type="image/jpeg")
+    def result_jpg(request: Request, j: Job = Depends(job)):
+        p = _result_file(j, ".jpg")
+        s = p.stat()
+        return _revalidated(request, FileResponse(p, media_type="image/jpeg"), f'W/"{s.st_mtime_ns:x}-{s.st_size:x}"')
 
     @api.get("/export.zip")
     def export():
-        fd, tmp = tempfile.mkstemp(suffix=".zip")
+        fd, tmp = tempfile.mkstemp(suffix=".zip", dir=temp_dir())
         os.close(fd)
         root = output_dir()
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
@@ -785,6 +901,12 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     import uvicorn
 
+    try:
+        _clear_old_temp_files()
+    except OSError as ex:
+        print(f"unsaid: cannot write to the data folder {home()} ({ex.strerror}); see UNSAID_HOME", file=sys.stderr)
+        return 1
+    tempfile.tempdir = str(temp_dir())  # the form parser writes uploads here while they arrive
     uvicorn.run(app(), host=a.host, port=a.port, log_level="info", server_header=False, proxy_headers=False)
     return 0
 

@@ -109,10 +109,15 @@ def transcribe(
 
 
 def has_audio(path: str) -> bool:
+    """False without an audio track, and for anything that is no real media file (see video.MEDIA_OPTIONS).
+
+    transcribe() asks this first: Whisper opens the file itself, without these options."""
     try:
         import av
 
-        with av.open(path) as c:
+        from .video import MEDIA_OPTIONS
+
+        with av.open(path, options=dict(MEDIA_OPTIONS)) as c:
             return len(c.streams.audio) > 0
     except Exception:  # noqa: BLE001
         return False

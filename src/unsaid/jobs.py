@@ -41,6 +41,11 @@ from .pdf import PDFError, looks_like_pdf
 
 STATES = ("pending", "running", "done", "failed", "duplicate")
 MAX_ATTEMPTS = 3
+RETRY_WAITS = (30, 180)  # seconds before the second and the third attempt: most failures are a site that is busy
+CRASHED = (
+    f"The worker was stopped {MAX_ATTEMPTS} times while reading this. Most likely it ran out of memory. "
+    "The other videos go on without it."
+)
 _URL = re.compile(r"https?://[^\s<>\"')\]]+")
 _TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com")
 
@@ -86,6 +91,16 @@ class Queue:
                 position REAL NOT NULL,           -- processing order; a retried job moves to the end
                 created REAL NOT NULL, updated REAL NOT NULL)"""
         )
+        have = {r[1] for r in self.con.execute("PRAGMA table_info(jobs)")}
+        # Added later. With a default, a worker that still runs the older version keeps working.
+        for column, kind in (("not_before", "REAL"), ("crashes", "INTEGER")):
+            if column in have:
+                continue
+            try:
+                self.con.execute(f"ALTER TABLE jobs ADD COLUMN {column} {kind} NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError as ex:
+                if "duplicate column" not in str(ex):  # web and worker started at the same moment
+                    raise
         self.con.execute("CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (state, position)")
 
     def close(self) -> None:
@@ -128,6 +143,14 @@ class Queue:
             sql, args = sql + " WHERE state = ?", (state,)
         return [Job(*r) for r in self.con.execute(sql + " ORDER BY id", args)]
 
+    def unfinished(self) -> list[Job]:
+        """Everything but the finished jobs, which can be thousands."""
+        return [Job(*r) for r in self.con.execute(f"SELECT {self._COLS} FROM jobs WHERE state != 'done' ORDER BY id")]
+
+    def latest_done(self, limit: int) -> list[Job]:
+        sql = f"SELECT {self._COLS} FROM jobs WHERE state = 'done' ORDER BY updated DESC LIMIT ?"
+        return [Job(*r) for r in self.con.execute(sql, (limit,))]
+
     def get(self, i: int) -> Job | None:
         r = self.con.execute(f"SELECT {self._COLS} FROM jobs WHERE id = ?", (i,)).fetchone()
         return Job(*r) if r else None
@@ -144,7 +167,10 @@ class Queue:
         """Takes the next pending job and marks it running (safe with several workers)."""
         self.con.execute("BEGIN IMMEDIATE")
         try:
-            r = self.con.execute("SELECT id FROM jobs WHERE state = 'pending' ORDER BY position, id LIMIT 1").fetchone()
+            r = self.con.execute(
+                "SELECT id FROM jobs WHERE state = 'pending' AND not_before <= ? ORDER BY position, id LIMIT 1",
+                (time.time(),),
+            ).fetchone()
             if not r:
                 self.con.execute("COMMIT")
                 return None
@@ -157,6 +183,11 @@ class Queue:
             self.con.execute("ROLLBACK")
             raise
         return self.get(r[0])
+
+    def next_in(self) -> float | None:
+        """Seconds until the next pending job may start (0 = now), None when nothing is pending."""
+        (t,) = self.con.execute("SELECT MIN(not_before) FROM jobs WHERE state = 'pending'").fetchone()
+        return None if t is None else max(0.0, t - time.time())
 
     _FIELDS: ClassVar[set[str]] = {"state", "attempts", "media", "result", "error", "key"}
 
@@ -176,10 +207,29 @@ class Queue:
             return False
 
     def recover(self) -> int:
-        """Reopens jobs left running by an interrupted worker."""
+        """Reopens jobs left running by a worker that was killed, behind the others.
+
+        This is no failed attempt, but it is counted: a video that kills the worker must not come back
+        forever (see give_up)."""
         return self.con.execute(
-            "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0) WHERE state = 'running'"
+            "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0), crashes = crashes + 1, position = ? "
+            "WHERE state = 'running'",
+            (time.time(),),
         ).rowcount
+
+    def give_up(self) -> list[int]:
+        """Fails the jobs that were running when the worker was killed, now and MAX_ATTEMPTS - 1 times before.
+
+        Returns their ids."""
+        ids = [
+            r[0]
+            for r in self.con.execute(
+                "SELECT id FROM jobs WHERE state = 'running' AND crashes >= ?", (MAX_ATTEMPTS - 1,)
+            )
+        ]
+        for i in ids:
+            self.update(i, state="failed", error=CRASHED, key=None)
+        return ids
 
     def remove(self, i: int) -> bool:
         """Deletes a job that is not running. Result files stay where they are."""
@@ -189,7 +239,8 @@ class Queue:
         """Puts one failed or duplicate job back into the queue, at the end."""
         return (
             self.con.execute(
-                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, position = ?, updated = ? "
+                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, not_before = 0, "
+                "crashes = 0, position = ?, updated = ? "
                 "WHERE id = ? AND state IN ('failed', 'duplicate')",
                 (time.time(), time.time(), i),
             ).rowcount
@@ -198,11 +249,14 @@ class Queue:
 
     def retry(self) -> int:
         return self.con.execute(
-            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL WHERE state = 'failed'"
+            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, not_before = 0, crashes = 0 "
+            "WHERE state = 'failed'"
         ).rowcount
 
-    def move_to_end(self, i: int) -> None:
-        self.con.execute("UPDATE jobs SET position = ? WHERE id = ?", (time.time(), i))
+    def postpone(self, i: int, seconds: float) -> None:
+        """Moves a job to the end of the queue and keeps it there for at least this long."""
+        now = time.time()
+        self.con.execute("UPDATE jobs SET position = ?, not_before = ? WHERE id = ?", (now, now + seconds, i))
 
 
 # ---------------------------------------------------------------- downloading
@@ -539,6 +593,9 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
 
     media_root = home() / "media"
     out.mkdir(parents=True, exist_ok=True)
+    for i in q.give_up():
+        _drop_media(media_root, i)
+        print(f"[{i}] given up: the worker was killed {MAX_ATTEMPTS} times while reading it", file=sys.stderr)
     if n := q.recover():
         print(f"{n} interrupted jobs reopened", file=sys.stderr)
     finished = 0
@@ -547,9 +604,10 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             write_status(q, status_file)
         j = q.next()
         if j is None:
-            if not watch:
+            wait = q.next_in()  # a failed job may be waiting for its next attempt
+            if wait is None and not watch:
                 return finished
-            time.sleep(pause)
+            time.sleep(pause if wait is None else min(pause, wait))
             continue
         print(f"[{j.id}] {j.input}", file=sys.stderr, flush=True)
         is_link = j.input.startswith(("http://", "https://"))
@@ -583,7 +641,7 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             _drop_media(media_root, j.id)
             print("    already queued (other link, same content), nothing downloaded", file=sys.stderr)
         except KeyboardInterrupt:
-            q.update(j.id, state="pending")
+            q.update(j.id, state="pending", attempts=j.attempts - 1)  # stopped on purpose: does not count
             raise
         except UnsafeURL as ex:
             # Not worth retrying: the link itself is refused
@@ -602,7 +660,8 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
                 q.update(j.id, key=None)  # another link to the same video may still work
             print(f"    error ({j.attempts}/{MAX_ATTEMPTS}): {ex}", file=sys.stderr)
             if state == "pending":
-                q.move_to_end(j.id)  # so a broken link does not block the others
+                # Behind the others. A site may need a pause; for a local file there is nothing to wait for
+                q.postpone(j.id, RETRY_WAITS[j.attempts - 1] if is_link else 0)
 
 
 def _stop(_signum, _frame) -> None:

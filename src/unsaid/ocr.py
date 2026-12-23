@@ -68,7 +68,10 @@ def load_image(path: str) -> np.ndarray:
 
     # imdecode instead of imread: copes with non-ASCII paths on Windows
     data = np.fromfile(path, dtype=np.uint8)
-    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    try:
+        img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    except cv2.error as e:  # what it cannot decode is None; this is the pixel limit
+        raise ValueError(f"Cannot read image, it is too large: {path}") from e
     if img is None:
         # HEIC (iPhone photos) and other formats OpenCV cannot decode: try Pillow
         try:

@@ -50,10 +50,20 @@ def _host_allowed(host: str, allowed: list[str]) -> bool:
     return any(host == a or host.endswith("." + a) for a in allowed)
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_IPV4_TRANSLATED = ipaddress.ip_network("::ffff:0:0:0/96")
+_IPV4_COMPATIBLE = ipaddress.ip_network("::/96")
+
+
 def _public(ip: str) -> bool:
     addr = ipaddress.ip_address(ip.split("%", 1)[0])
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped:
+            addr = addr.ipv4_mapped
+        elif addr in _NAT64 or addr in _IPV4_TRANSLATED:  # a gateway connects to the IPv4 address in the last 32 bits
+            addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+        elif addr in _IPV4_COMPATIBLE or addr.is_site_local:  # both retired, never a public site
+            return False
     return addr.is_global and not addr.is_multicast
 
 

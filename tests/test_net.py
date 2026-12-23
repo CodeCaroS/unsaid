@@ -108,3 +108,20 @@ def test_guard_lets_the_configured_proxy_through(monkeypatch):
     with pytest.raises(OSError) as e, net.guarded():
         socket.create_connection(("127.0.0.1", 9), timeout=1)
     assert not isinstance(e.value, UnsafeURL)
+
+
+@pytest.mark.parametrize(
+    ("ip", "public"),
+    [
+        ("64:ff9b::7f00:1", False),  # NAT64: 127.0.0.1
+        ("64:ff9b::a9fe:a9fe", False),  # NAT64: 169.254.169.254, cloud metadata
+        ("64:ff9b::808:808", True),  # NAT64: 8.8.8.8, how a phone network without IPv4 reaches it
+        ("::ffff:0:10.0.0.1", False),  # IPv4-translated
+        ("::7f00:1", False),
+        ("::ffff:10.0.0.1", False),
+        ("fec0::1", False),
+        ("2606:4700::1111", True),
+    ],
+)
+def test_ipv4_inside_ipv6_is_checked(ip, public):
+    assert net._public(ip) is public

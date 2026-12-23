@@ -40,10 +40,11 @@ jobs:
       - name: smoke test
         run: |
           docker run -d --name unsaid -p 127.0.0.1:8080:8080 --read-only --tmpfs /tmp --cap-drop ALL \
-            --security-opt no-new-privileges:true unsaid:ci
+            -v unsaid-data:/data --security-opt no-new-privileges:true unsaid:ci
           for i in $(seq 1 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
-          curl -fs http://localhost:8080/ | grep -q "Add links"
           docker logs unsaid
+          curl -fsS http://localhost:8080/health   # answers only when the queue's database can be written
+          curl -fs http://localhost:8080/ | grep -q "Add links"
 
   a11y:
     runs-on: ubuntu-latest

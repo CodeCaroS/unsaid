@@ -30,6 +30,8 @@ for (const [mode, theme] of LOOKS) {
 // Reflow: no sideways scrolling at 320 px (WCAG 1.4.10)
 for (const path of PAGES) {
   const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  // This page runs with the real Content Security Policy, Trusted Types included: nothing on it may be blocked
+  page.on("console", m => { if (/Content Security Policy|Trusted ?(Type|HTML|Script)/i.test(m.text())) fail(`${path} CSP`, m.text()); });
   await page.goto(base + path); await page.waitForTimeout(400);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (over > 1) fail(`${path} at 320 px`, `scrolls sideways by ${over} px`);
@@ -64,6 +66,24 @@ for (const path of PAGES) {
     const focus = await page.evaluate(() => document.activeElement?.tagName);
     if (focus === "BODY") fail("/ remove", "focus falls back to the page after removing");
   }
+  await page.close();
+}
+// A long library (#45): only the first cards are drawn, the rest follows by button or by scrolling
+{
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const items = Array.from({ length: 200 }, (_, i) => ({ id: 1000 + i, title: `Video ${i}`, url: null, channel: "demo",
+    tags: ["a"], kind: "video", duration: 5, pages: null, finds: [], thumb: false }));
+  await page.route("**/api/library", r => r.fulfill({ json: { items } }));
+  await page.goto(base + "/"); await page.waitForSelector("#grid > li");
+  const cards = () => page.locator("#grid > li").count();
+  if (await cards() !== 60) fail("/ long library", `${await cards()} cards drawn at first, not 60`);
+  await page.locator("#more").focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(300);
+  if (await cards() < 120) fail("/ long library", "Show more adds no cards");
+  if (await page.evaluate(() => document.activeElement?.id) !== "" ||
+      await page.evaluate(() => document.activeElement?.tagName) !== "A") fail("/ long library", "focus is lost after Show more");
+  for (let i = 0; i < 12; i++) { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(100); }
+  if (await cards() !== 200) fail("/ long library", `scrolling to the end shows ${await cards()} of 200 cards`);
+  if (await page.locator("#more-box").isVisible()) fail("/ long library", "Show more stays although all cards are shown");
   await page.close();
 }
 await browser.close();

@@ -198,11 +198,13 @@ Copy `.env.example` to `.env`, change what you need, and run `docker compose up 
 unsaid is built to run on a personal computer and to handle links it did not choose.
 
 - **Only reachable from your computer.** The UI is published on `127.0.0.1` and answers only to `localhost`, which also blocks DNS-rebinding attacks from websites you visit.
-- **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. The phone inbox is the one exception: it needs its token instead, which other websites cannot send either, and it can only add links. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response.
+- **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. The phone inbox is the one exception: it needs its token instead, which other websites cannot send either, and it can only add links. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response, also on refused ones. Trusted Types are on, so no script can turn text into HTML.
+- **Passwords can't be guessed quickly.** After 10 wrong passwords within a minute, new sign-ins have to wait, also with the right password. A browser that was signed in before (it holds a cookie) carries on, until unsaid is restarted. When the UI starts, its log (`docker compose logs web`) warns if it answers to other host names without a password, or if the password is shorter than 15 characters.
 - **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. (Behind an HTTP proxy, set with `HTTPS_PROXY`, unsaid only sees the connection to the proxy; the proxy then has to refuse private addresses itself.) Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
-- **Uploads stay in their folder.** File names are cleaned, only image, video and audio types are accepted, and each file is limited to 1 GB. Results are always shown escaped.
+- **Uploads stay in their folder.** File names are cleaned, only images, videos, audio and PDFs are accepted, and each file is limited to 1 GB. Uploads that do not fit on the disk are refused before they are read. Results are always shown escaped.
+- **Media files can't point elsewhere.** FFmpeg may open only real video and sound files, so a playlist renamed to `clip.mp4` cannot make it read other files or addresses. Images above 210 megapixels are refused before they are decoded.
 - **Locked-down containers.** They run as an unprivileged user on a read-only file system with all Linux capabilities dropped, `no-new-privileges`, and limits on memory and processes. The web container can only read the results.
-- **Pinned dependencies.** `uv.lock` pins every Python package and the image is built with `--locked`. Dependabot keeps the lock file and the base image up to date.
+- **Pinned dependencies.** `uv.lock` pins every Python package and the image is built with `--locked`. Dependabot keeps the lock file and the base image up to date, and CI checks the locked packages for known vulnerabilities every week.
 
 To use the UI from other devices on your network, set `UNSAID_PASSWORD` first, then `UNSAID_BIND=0.0.0.0` and add the computer's name or IP address to `UNSAID_WEB_HOSTS`. The password travels unencrypted, so for anything beyond your home network put a reverse proxy with HTTPS in front.
 
@@ -216,7 +218,8 @@ How to report a vulnerability is described in [SECURITY.md](SECURITY.md).
 | The page says "Unknown host" | You opened it under a different name than `localhost`. Use <http://localhost:8080> or add the name to `UNSAID_WEB_HOSTS`. |
 | Links fail with an extractor or HTTP error | The site changed. Update yt-dlp: `docker compose build --build-arg YTDLP_UPDATE=1 && docker compose up -d`, then press *Retry failed*. |
 | "Refused: … private or local address" | Intended: links into your own network are blocked. Set `UNSAID_ALLOW_PRIVATE=1` only if you trust everyone who can add links. |
-| The worker restarts or stops mid-video | It ran out of memory. Give Docker more memory, or use `UNSAID_MODEL=small`. |
+| The worker restarts or stops mid-video | It ran out of memory. Give Docker more memory, or use `UNSAID_MODEL=small`. After three such stops the video is marked as failed and the queue goes on; press *Retry failed* once there is more memory. |
+| "Too many wrong passwords" | Wait a minute, then sign in again. |
 | Videos without speech show "No transcript" | Expected. Without an audio track only the screen text is read. |
 | Results are missing in `./results` on Linux | The folder must belong to user 10001: `sudo chown 10001 results`. |
 
@@ -248,7 +251,7 @@ uv run unsaid-web                          # the web UI on http://127.0.0.1:8080
 
 - The queue lives in `~/.local/share/unsaid/queue.db` (or `UNSAID_HOME`). Links can be added at any time, also while `run` is going, and `run` continues after an interruption.
 - Duplicates are recognised even when two short links point to the same video, before the video is downloaded.
-- A failing link is tried up to three times and moves to the end of the queue so it does not block the others.
+- A failing link is tried up to three times, after a pause of 30 seconds and then 3 minutes, and moves to the end of the queue so it does not block the others.
 - The caption is saved as `meta.description` and the link as `meta.url`. With tool lists, the caption often holds more than the video.
 
 ### As a library

@@ -15,6 +15,7 @@ def isolated_dirs(tmp_path, monkeypatch):
     proxies = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
     for name in names + proxies:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr("unsaid.jobs.RETRY_WAITS", (0, 0))  # a failing job is tried again at once
 
 
 @pytest.fixture
