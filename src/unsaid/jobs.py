@@ -218,7 +218,9 @@ class Queue:
         ).rowcount
 
     def give_up(self) -> list[int]:
-        """Fails the jobs that were running now and MAX_ATTEMPTS - 1 times before when the worker was killed. Returns their ids."""
+        """Fails the jobs that were running when the worker was killed, now and MAX_ATTEMPTS - 1 times before.
+
+        Returns their ids."""
         ids = [
             r[0]
             for r in self.con.execute(
@@ -237,8 +239,8 @@ class Queue:
         """Puts one failed or duplicate job back into the queue, at the end."""
         return (
             self.con.execute(
-                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, not_before = 0, crashes = 0, "
-                "position = ?, updated = ? "
+                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, not_before = 0, "
+                "crashes = 0, position = ?, updated = ? "
                 "WHERE id = ? AND state IN ('failed', 'duplicate')",
                 (time.time(), time.time(), i),
             ).rowcount
