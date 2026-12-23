@@ -901,7 +901,11 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     import uvicorn
 
-    _clear_old_temp_files()
+    try:
+        _clear_old_temp_files()
+    except OSError as ex:
+        print(f"unsaid: cannot write to the data folder {home()} ({ex.strerror}); see UNSAID_HOME", file=sys.stderr)
+        return 1
     tempfile.tempdir = str(temp_dir())  # the form parser writes uploads here while they arrive
     uvicorn.run(app(), host=a.host, port=a.port, log_level="info", server_header=False, proxy_headers=False)
     return 0

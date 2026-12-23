@@ -158,6 +158,12 @@ def test_text_is_compressed_and_the_css_is_one_file(client):
         assert folder.joinpath(name).read_text("utf-8") in r.text, name
 
 
+def test_start_without_a_writable_data_folder_says_so(tmp_path, monkeypatch, capsys):
+    (tmp_path / "file").write_text("x")
+    monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "file" / "home"))
+    assert web.main([]) == 1 and "data folder" in capsys.readouterr().err
+
+
 def test_only_old_temp_files_are_cleared(tmp_path, monkeypatch):
     monkeypatch.setenv("UNSAID_HOME", str(tmp_path / "home"))
     old, new = web.temp_dir() / "old.zip", web.temp_dir() / "new.zip"
