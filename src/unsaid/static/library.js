@@ -118,7 +118,7 @@ function drawActive() {
     const li = el("li"), c = el("span", undefined, "jn-chip jn-chip--input");
     const x = el("button", undefined, "jn-chip__remove"); x.type = "button"; x.dataset.id = id;
     x.setAttribute("aria-label", "Remove " + text);
-    const mark = el("span", "✕"); mark.setAttribute("aria-hidden", "true"); x.append(mark);
+    const mark = el("span", undefined, "jn-glyph jn-glyph--close"); mark.setAttribute("aria-hidden", "true"); x.append(mark);
     c.append(el("span", text, "jn-chip__label"), x); li.append(c); ul.append(li);
   }
   box.append(name, ul, button("Clear filters", "jn-button--quiet jn-button--small jn-active-filters__clear"));

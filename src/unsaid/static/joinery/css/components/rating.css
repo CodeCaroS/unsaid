@@ -1,0 +1,24 @@
+/* Rating: stars in a row. Filled and empty stars differ in shape (★ and ☆), not only in color, so the
+   rating holds in forced colors and for people who don't see the accent. As input, each star is a 44px
+   radio target with its number under it; the stars up to the chosen one fill. */
+.jn-rating { display: inline-flex; gap: var(--jn-space-1); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+fieldset.jn-rating { display: grid; gap: var(--jn-space-1); }
+.jn-rating--display { gap: 0; vertical-align: middle; }
+.jn-rating__legend { padding: 0; font-weight: var(--jn-weight-bold); }
+.jn-rating__options { display: flex; flex-wrap: wrap; }
+.jn-rating__option {
+  position: relative; display: grid; justify-items: center; align-content: center; min-inline-size: var(--jn-size-target); min-block-size: var(--jn-size-target);
+  border-radius: var(--jn-radius-m); cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+/* The radio stays in the page for the keyboard and screen readers, drawn by the star instead. */
+.jn-rating__input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.jn-rating__option:has(:focus-visible) { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: calc(var(--jn-focus-width) * -1); }
+@media (hover: hover) { .jn-rating__option:hover { background: var(--jn-color-soft); } }
+.jn-rating__option:active { background: var(--jn-color-soft); }
+.jn-rating__star { font-size: var(--jn-text-l); line-height: 1; color: var(--jn-color-quiet); }
+.jn-rating__star::before { content: var(--jn-glyph-star-empty) / ""; font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-star-empty-weight, var(--jn-glyph-weight, inherit)); }
+.jn-rating__number { font-size: var(--jn-text-s); color: var(--jn-color-quiet); font-variant-numeric: tabular-nums; }
+.jn-rating__star--on, .jn-rating__option:has(:checked) .jn-rating__star, .jn-rating__option:has(~ .jn-rating__option :checked) .jn-rating__star { color: var(--jn-color-ink); }
+.jn-rating__star--on::before, .jn-rating__option:has(:checked) .jn-rating__star::before,
+.jn-rating__option:has(~ .jn-rating__option :checked) .jn-rating__star::before { content: var(--jn-glyph-star) / ""; font-weight: var(--jn-glyph-weight, inherit); }
+.jn-rating__option:has(:checked) .jn-rating__number { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); }

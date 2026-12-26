@@ -5,7 +5,18 @@
   width: var(--jn-size-target-min); height: var(--jn-size-target-min); margin: 0;
   accent-color: var(--jn-color-accent); cursor: pointer;
 }
-.jn-check__label { padding-block: 2px; cursor: pointer; }
+.jn-check__label { cursor: pointer; }
+/* The box sits centered on the label's first line at every text size (iOS text size, zoom): half the
+   difference between the line and the box, from the same tokens the label uses. */
+.jn-check__input { margin-block-start: calc((var(--jn-text-m) * var(--jn-leading-body) - var(--jn-size-target-min)) / 2); }
 .jn-check__hint, .jn-check__error { grid-column: 2; margin: 0; font-size: var(--jn-text-s); }
 .jn-check__hint { color: var(--jn-color-quiet); }
 .jn-check__error { font-weight: var(--jn-weight-bold); color: var(--jn-color-error); }
+/* Disabled: faded box and label, no pointer cursor. */
+.jn-check:has(.jn-check__input:disabled) { opacity: var(--jn-opacity-disabled); }
+.jn-check__input:disabled, .jn-check:has(.jn-check__input:disabled) .jn-check__label { cursor: not-allowed; }
+/* Touch: the label row is a full 44 px target; the box stays centered on the label's first line. */
+@media (pointer: coarse) {
+  .jn-check__label { padding-block: calc((var(--jn-size-target) - var(--jn-text-m) * var(--jn-leading-body)) / 2); }
+  .jn-check__input { margin-block-start: max(calc((var(--jn-size-target) - var(--jn-size-target-min)) / 2), calc((var(--jn-text-m) * var(--jn-leading-body) - var(--jn-size-target-min)) / 2)); }
+}

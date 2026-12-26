@@ -1,6 +1,19 @@
 // File upload helpers. The component shows files and their state; sending them is the app's job, and
 // checking them is the server's (allowlist, signature, size, own file names: see the OWASP cheat sheet).
 
+// The words for the status line under the files (a polite live region, always rendered): it changes as
+// files finish or fail, so screen readers hear the outcome (WCAG 4.1.3). A failure names the file and why,
+// so the person knows which one to retry (WCAG 3.3.1): "2 of 3 uploaded, 1 failed: clip.mov (File too large)".
+export function uploadSummary(files = [], t = {}) {
+  if (!files.length) return "";
+  const count = state => files.filter(f => f.state === state).length;
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));
+  const failed = count("failed");
+  const which = files.filter(f => f.state === "failed").map(f => (f.error ? `${f.name} (${f.error})` : f.name)).filter(Boolean).join(", ");
+  return [fill(t.summary ?? "{done} of {total} uploaded", { done: count("done"), total: files.length }),
+    failed ? fill(t.failedSummary ?? "{failed} failed", { failed }) + (which ? `: ${which}` : "") : ""].filter(Boolean).join(", ");
+}
+
 /** 12400000 -> "12.4 MB". Decimal units, like file managers on macOS and in most upload forms. */
 export function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
@@ -55,11 +68,19 @@ export function catchStrayDrops(target = window) {
  * as a failed row that says why. This is for the person, not for security: the server checks again
  * (type by content, size, a new name of its own), because anything in the browser can be bypassed.
  */
+// Some systems give no type for newer formats (an iPhone's .heic on Windows or Linux has type ""); then
+// the name's ending decides for image/*, video/* and audio/*.
+const ENDINGS = {
+  "image/": ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "heif", "svg", "bmp", "tif", "tiff"],
+  "video/": ["mp4", "mov", "m4v", "webm", "mkv", "avi", "hevc"],
+  "audio/": ["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"],
+};
 export function checkFiles(files, { accept = "", maxSize = Infinity } = {}) {
   const rules = accept.split(",").map(r => r.trim().toLowerCase()).filter(Boolean);
   const typeOk = file => !rules.length || rules.some(rule => {
     if (rule.startsWith(".")) return file.name.toLowerCase().endsWith(rule);
-    if (rule.endsWith("/*")) return (file.type || "").toLowerCase().startsWith(rule.slice(0, -1));
+    if (rule.endsWith("/*") && !file.type) return (ENDINGS[rule.slice(0, -1)] ?? []).includes(file.name.toLowerCase().split(".").pop());
+    if (rule.endsWith("/*")) return file.type.toLowerCase().startsWith(rule.slice(0, -1));
     return (file.type || "").toLowerCase() === rule;
   });
   const accepted = [], rejected = [];

@@ -1,0 +1,3 @@
+/* Toast stack: Toast's place and box, several in a column, the newest at the bottom nearest the thumb.
+   Waiting toasts are hidden until earlier ones go. */
+.jn-toasts { flex-direction: column; align-items: center; gap: var(--jn-space-2); }

@@ -1,7 +1,7 @@
 /* Status tag: a short state word in a thin frame. Color is never the only signal: the word says it. */
 .jn-status {
   display: inline-flex; align-items: center; gap: var(--jn-space-1);
-  padding: 1px var(--jn-space-2);
+  padding: calc(var(--jn-space-1) / 4) var(--jn-space-2);
   font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); line-height: var(--jn-leading-body);
   border: 1px solid var(--jn-color-line); border-radius: var(--jn-radius-s); color: var(--jn-color-quiet);
 }
@@ -9,8 +9,9 @@
    scheme the accent reaches only 4.0:1 as text. Found by axe-core (tests/behavior/a11y.test.js). */
 .jn-status--running { border-color: var(--jn-color-accent); color: var(--jn-color-ink); }
 .jn-status--running::before {
-  content: ""; width: 6px; height: 6px; border-radius: var(--jn-radius-round); background: var(--jn-color-accent);
-  animation: jn-status-pulse 1.4s ease-in-out infinite;
+  content: ""; width: calc(var(--jn-size-dot) * .75); height: calc(var(--jn-size-dot) * .75); border-radius: var(--jn-radius-round); background: var(--jn-color-accent);
+  /* Four pulses, under 5 seconds, then the dot rests: motion beside other content stops by itself (WCAG 2.2.2). */
+  animation: jn-status-pulse var(--jn-motion-loop) ease-in-out 4;
 }
 .jn-status--failed { border-color: var(--jn-color-error); color: var(--jn-color-error); }
 .jn-status--ok { border-color: var(--jn-color-ok); color: var(--jn-color-ok); }

@@ -2,7 +2,18 @@
 .jn-mark {
   background: var(--jn-color-marker); color: var(--jn-color-marker-text);
   padding: 0 .2em; border-radius: var(--jn-radius-s);
-  box-shadow: inset 3px 0 var(--jn-color-marker-edge);
+  box-shadow: inset var(--jn-size-mark) 0 var(--jn-color-marker-edge);
   box-decoration-break: clone; -webkit-box-decoration-break: clone;
 }
-:root[data-theme="blue"] .jn-mark { padding-left: .4em; }
+.jn-mark:dir(rtl) { box-shadow: inset calc(var(--jn-size-mark) * -1) 0 var(--jn-color-marker-edge); }
+:root[data-theme="blue"] .jn-mark { padding-inline-start: .4em; }
+/* Matches painted by highlightMatches() (CSS Custom Highlight API): the same marker colors without a <mark>
+   element. A highlight pseudo-element can only set colors and decorations, so the edge of blue is an
+   underline here. */
+.jn-marked::highlight(jn-match), .jn-marked ::highlight(jn-match) {
+  background-color: var(--jn-color-marker); color: var(--jn-color-marker-text);
+}
+:root[data-theme="blue"] .jn-marked::highlight(jn-match), :root[data-theme="blue"] .jn-marked ::highlight(jn-match) { text-decoration: underline 2px var(--jn-color-marker-edge); }
+@media (forced-colors: active) {
+  .jn-marked::highlight(jn-match), .jn-marked ::highlight(jn-match) { background-color: Highlight; color: HighlightText; }
+}

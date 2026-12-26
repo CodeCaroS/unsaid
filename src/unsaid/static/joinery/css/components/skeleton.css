@@ -1,6 +1,14 @@
-/* Skeleton: static grey blocks in the shape of the content to come, on the recessed surface color. No shimmer:
-   movement distracts and needs a reduced-motion branch; the line that shows work is ProgressLine. */
+/* Skeleton: grey blocks in the shape of the content to come, on the recessed surface color. They pulse
+   slowly (lightness only, no shimmer sweeping across) for about 3 seconds, then stay still: long enough
+   to show that something is coming, short enough that nothing moves on (WCAG 2.2.2). Still under reduced
+   motion. The line that shows ongoing work is ProgressLine. */
 .jn-skeleton { display: grid; gap: var(--jn-space-2); }
 .jn-skeleton__media { display: block; aspect-ratio: 16 / 9; border-radius: var(--jn-radius-l); background: var(--jn-color-soft); }
 .jn-skeleton__line { display: block; height: 0.75em; border-radius: var(--jn-radius-s); background: var(--jn-color-soft); }
 .jn-skeleton__line:last-child:not(:first-child) { width: 60%; }
+@media (prefers-reduced-motion: no-preference) {
+  /* 2 rounds of 1.6 s (motion-loop + motion-slow) end at 3.2 s: a theme can slow its motion by half and
+     still stop before 5 s. Halfway each block fades as far as a disabled control. */
+  .jn-skeleton__media, .jn-skeleton__line { animation: jn-skeleton-pulse calc(var(--jn-motion-loop) + var(--jn-motion-slow)) var(--jn-motion-ease) 2; }
+}
+@keyframes jn-skeleton-pulse { 50% { opacity: var(--jn-opacity-disabled); } }

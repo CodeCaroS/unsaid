@@ -1,0 +1,9 @@
+/* Separator: a thin line between groups. Horizontal it spans its container with space above and below;
+   vertical (in a toolbar or a row of controls) it is as tall as the row and stands between its
+   neighbors. Decorative lines carry role=none, real separators role=separator: both look the same. */
+.jn-separator {
+  flex: none; align-self: stretch; margin: var(--jn-space-3) 0; border: 0;
+  block-size: 1px; background: var(--jn-color-line);
+}
+.jn-separator--vertical { block-size: auto; inline-size: 1px; min-block-size: 1em; margin: 0 var(--jn-space-1); }
+@media (forced-colors: active) { .jn-separator { background: CanvasText; } }

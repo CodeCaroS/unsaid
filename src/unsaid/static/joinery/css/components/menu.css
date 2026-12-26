@@ -1,0 +1,61 @@
+/* Menu: a list of actions in a popover (role="menu"), opened from a button or, as a context menu, at the
+   pointer. Items are full-width buttons at least one touch target high; the focused or hovered item gets
+   the soft background and a line in the accent color, so the place is not shown by color alone. A
+   shortcut sits at the end in quiet text; a destructive item is in the error color. Groups have a small
+   heading, separators a thin line. Like Popover it opens below its button and flips when there is no room;
+   a context menu sits where the pointer was (--jn-menu-x/--jn-menu-y, set by the script). */
+.jn-menu { display: contents; }
+/* A long press opens the menu, so it must not start text selection or the iOS callout as well: Safari
+   needs the -webkit- prefix for user-select. The area's text can't be selected; keep it to the thing the
+   menu is about (a card, a row), not to long text people copy from. */
+.jn-menu--context > .jn-menu__area { display: block; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.jn-menu__list {
+  box-sizing: border-box; min-width: 12rem; max-width: min(20rem, calc(100vw - 2 * var(--jn-space-3)));
+  max-height: min(24rem, 70svh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; /* no sideways jump when the list starts or stops scrolling */
+  padding: var(--jn-space-1); border: 1px solid var(--jn-color-edge); border-radius: var(--jn-radius-m);
+  background: var(--jn-color-raised); background-clip: padding-box; color: var(--jn-color-ink);
+  transition: opacity var(--jn-motion-fast) var(--jn-motion-ease),
+    overlay var(--jn-motion-fast) allow-discrete, display var(--jn-motion-fast) allow-discrete;
+}
+.jn-menu__list:not(:popover-open) { opacity: 0; }
+@starting-style { .jn-menu__list:popover-open { opacity: 0; } }
+.jn-menu:has(> .jn-menu__list:popover-open) > .jn-menu__button { background: var(--jn-color-soft); }
+@supports (position-area: block-end) {
+  .jn-menu__list:not([data-at-pointer]) {
+    inset: auto; margin: var(--jn-space-1) 0;
+    position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+.jn-menu__list[data-at-pointer] {
+  position: fixed; margin: 0; inset: auto;
+  inset-inline-start: var(--jn-menu-x, 0); inset-block-start: var(--jn-menu-y, 0);
+}
+
+.jn-menu__item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--jn-space-4);
+  box-sizing: border-box; width: 100%; min-height: var(--jn-size-target); padding: var(--jn-size-control-pad) var(--jn-space-3);
+  font: inherit; text-align: start; color: inherit; background: none; border: 0; cursor: pointer;
+  border-radius: max(0px, calc(var(--jn-radius-m) - var(--jn-space-1))); /* concentric: list radius minus its padding */
+}
+.jn-menu__item:focus { background: var(--jn-color-soft); box-shadow: inset var(--jn-size-line) 0 var(--jn-color-accent); }
+@media (hover: hover) { .jn-menu__item:hover { background: var(--jn-color-soft); box-shadow: inset var(--jn-size-line) 0 var(--jn-color-accent); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-menu__item { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-menu__item:active:not([aria-disabled="true"]) { background: var(--jn-color-soft); }
+.jn-menu__item:focus-visible { outline-offset: calc(var(--jn-focus-width) * -1); }
+.jn-menu__item--danger { color: var(--jn-color-error); }
+.jn-menu__item[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); cursor: not-allowed; background: none; box-shadow: none; }
+.jn-menu__label { min-width: 0; overflow-wrap: anywhere; } /* wraps: a cut label could not be read */
+.jn-menu__item .jn-kbd { flex: none; color: var(--jn-color-quiet); }
+.jn-menu__heading {
+  padding: var(--jn-space-2) var(--jn-space-3) var(--jn-space-1);
+  font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); color: var(--jn-color-quiet);
+}
+.jn-menu__group { display: block; }
+.jn-menu__separator { height: 1px; margin: var(--jn-space-1) 0; background: var(--jn-color-line); }
+@media (prefers-reduced-motion: reduce) {
+  .jn-menu__list { transition-duration: 0s; }
+}
+/* Right to left: the edge sits on the right. */
+.jn-menu__item:not([aria-disabled="true"]):focus:dir(rtl) { box-shadow: inset calc(var(--jn-size-line) * -1) 0 var(--jn-color-accent); }
+@media (hover: hover) { .jn-menu__item:not([aria-disabled="true"]):hover:dir(rtl) { box-shadow: inset calc(var(--jn-size-line) * -1) 0 var(--jn-color-accent); } }

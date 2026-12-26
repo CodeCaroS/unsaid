@@ -8,21 +8,26 @@
   padding-inline-start: max(var(--jn-space-3), env(safe-area-inset-left));
   border-block: 0; border-inline-start: 0; border-radius: 0;
   border-start-end-radius: var(--jn-radius-l); border-end-end-radius: var(--jn-radius-l);
-  overflow-y: auto; overscroll-behavior: contain;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; /* no sideways jump when the list starts or stops scrolling */
   scale: none;
   transition: translate var(--jn-motion-slow) var(--jn-motion-ease), opacity var(--jn-motion-fast) var(--jn-motion-ease),
     overlay var(--jn-motion-slow) allow-discrete, display var(--jn-motion-slow) allow-discrete;
 }
+/* Right to left the drawer's start edge is the right one, so it keeps clear of that side's notch. */
+.jn-dialog.jn-drawer:dir(rtl) { padding-inline-start: max(var(--jn-space-3), env(safe-area-inset-right)); }
 .jn-dialog.jn-drawer:not([open]) { translate: -100% 0; scale: none; opacity: 1; }
 .jn-dialog.jn-drawer:dir(rtl):not([open]) { translate: 100% 0; }
 @starting-style {
   .jn-dialog.jn-drawer[open] { translate: -100% 0; scale: none; opacity: 1; }
   .jn-dialog.jn-drawer:dir(rtl)[open] { translate: 100% 0; }
 }
+/* The sticky bar must not cover what gets focus while you Tab or Shift+Tab through a long drawer (WCAG 2.4.11):
+   the scroll padding keeps room for its height (padding plus the close button's target). */
+.jn-dialog.jn-drawer { scroll-padding-block: calc(var(--jn-size-target) + var(--jn-space-3) + var(--jn-space-2) * 2 + env(safe-area-inset-top, 0px)) var(--jn-space-2); }
 .jn-drawer__bar {
   position: sticky; top: 0; z-index: 1;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--jn-space-2);
-  padding: var(--jn-space-3) 0 var(--jn-space-2); background: var(--jn-color-raised);
+  padding: calc(var(--jn-space-3) + env(safe-area-inset-top, 0px)) 0 var(--jn-space-2); background: var(--jn-color-raised);
 }
 .jn-drawer__bar .jn-dialog__title { margin: 0; }
 .jn-drawer__close {
@@ -30,18 +35,22 @@
   padding: 0; font: inherit; font-size: var(--jn-text-l); line-height: 1;
   color: inherit; background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
 }
-.jn-drawer__close:hover { background: var(--jn-color-soft); }
+@media (hover: hover) { .jn-drawer__close:hover { background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-drawer__close, .jn-drawer__item { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-drawer__close:active { background: var(--jn-color-soft); }
 .jn-drawer__nav { margin-top: var(--jn-space-2); }
 .jn-drawer__list { list-style: none; margin: 0; padding: 0; display: grid; }
 .jn-drawer__item {
   position: relative; display: flex; align-items: center; min-height: var(--jn-size-target);
-  padding: var(--jn-space-2) var(--jn-space-3); /* no gaps between items: hover never flickers */
+  padding: var(--jn-size-control-pad) var(--jn-space-3); /* no gaps between items: hover never flickers */
   text-decoration: none; color: var(--jn-color-quiet); border-radius: var(--jn-radius-m);
 }
-.jn-drawer__item:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); }
+@media (hover: hover) { .jn-drawer__item:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); } }
+.jn-drawer__item:active { color: var(--jn-color-ink); background: var(--jn-color-soft); }
 .jn-drawer__item[aria-current="page"] { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); background: var(--jn-color-soft); }
 .jn-drawer__item[aria-current="page"]::before {
-  content: ""; position: absolute; inset-block: var(--jn-space-2); inset-inline-start: 0; width: 3px;
+  content: ""; position: absolute; inset-block: var(--jn-space-2); inset-inline-start: 0; inline-size: var(--jn-size-mark);
   border-radius: var(--jn-radius-round); background: var(--jn-color-accent);
 }
 .jn-drawer__footer { margin-top: var(--jn-space-4); padding-top: var(--jn-space-3); border-top: 1px solid var(--jn-color-line); }

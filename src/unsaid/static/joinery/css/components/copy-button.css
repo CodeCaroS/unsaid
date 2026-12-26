@@ -2,5 +2,7 @@
    shown and announced. The button's name never changes, so it is not re-read on every press. */
 .jn-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2); }
 .jn-copy__status { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
-.jn-copy__status:empty { display: none; }
+/* Empty, it takes no room but stays in the accessibility tree: a live region that appears together
+   with its text is often not announced. */
+.jn-copy__status:empty { margin-inline-start: calc(-1 * var(--jn-space-2)); }
 .jn-copy__button { flex: none; }

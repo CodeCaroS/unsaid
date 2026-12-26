@@ -1,15 +1,30 @@
 /* Text field: label above, hint or error below, never a placeholder instead of a label. */
-.jn-field { display: grid; gap: var(--jn-space-1); }
+/* The one column never grows past the field: a width hint in ch (20ch at 200 % text on a phone) would otherwise
+   widen it and scroll the page sideways (WCAG 1.4.4). */
+.jn-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--jn-space-1); }
 .jn-field__label { font-weight: var(--jn-weight-bold); }
 .jn-field__control {
   width: 100%; min-height: var(--jn-size-target);
-  padding: var(--jn-space-2) var(--jn-space-3);
+  padding: var(--jn-size-control-pad) var(--jn-space-3);
   font: inherit; font-size: max(var(--jn-text-m), 1em); /* never below 16px: iOS zooms into smaller fields */
   border: 1px solid var(--jn-color-quiet); border-radius: var(--jn-radius-m); /* 3:1 against paper */
   background: var(--jn-color-paper); color: inherit; caret-color: var(--jn-color-ink);
 }
-textarea.jn-field__control { min-height: calc(var(--jn-size-target) * 2.2); resize: vertical; }
-.jn-field__control:hover { border-color: var(--jn-color-ink); }
+/* Width that hints at the expected input (width="xs" | "s" | "m"): steps in ch of the control's own font, so
+   they follow font size and zoom, plus the padding and border; never wider than the field (reflow at 320 px). */
+.jn-field--xs .jn-field__control { width: calc(5ch + 2 * var(--jn-space-3) + 2px); max-width: 100%; }
+.jn-field--s .jn-field__control { width: calc(10ch + 2 * var(--jn-space-3) + 2px); max-width: 100%; }
+.jn-field--m .jn-field__control { width: calc(20ch + 2 * var(--jn-space-3) + 2px); max-width: 100%; }
+textarea.jn-field__control { padding-block: var(--jn-space-2); min-height: calc(var(--jn-size-target) * 2.2); resize: vertical; }
+@media (hover: hover) { .jn-field__control:hover:where(:not(:disabled, [readonly])) { border-color: var(--jn-color-ink); } }
+/* Disabled: faded like every disabled control, on the soft surface, no hover. Read-only: still fully
+   readable and selectable in full ink, but without the field's edge: a value on the soft surface, so it
+   does not look like a field to type in (and not faded, so it does not look disabled). */
+.jn-field__control:disabled { opacity: var(--jn-opacity-disabled); background: var(--jn-color-soft); cursor: not-allowed; }
+.jn-field__control[readonly] { background: var(--jn-color-soft); border-color: transparent; cursor: default; }
+/* In a group the buttons lose their edge with the field; an error keeps its red edge. */
+.jn-field__group:has(> .jn-field__control[readonly]) > :not([aria-invalid="true"]) { border-color: transparent; }
+.jn-field__group:has(> .jn-field__control:disabled) > :not(.jn-field__control) { opacity: var(--jn-opacity-disabled); cursor: not-allowed; }
 .jn-field__control[aria-invalid="true"] { border-color: var(--jn-color-error); border-width: 2px; }
 .jn-field__hint { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
 .jn-field__error { margin: 0; font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); color: var(--jn-color-error); }
@@ -18,3 +33,64 @@ textarea.jn-field__control { min-height: calc(var(--jn-size-target) * 2.2); resi
   .jn-field[data-shake] .jn-field__control { animation: jn-field-shake var(--jn-motion-slow) var(--jn-motion-ease); }
 }
 @keyframes jn-field-shake { 20%, 60% { translate: calc(var(--jn-space-2) * -1) 0; } 40%, 80% { translate: var(--jn-space-2) 0; } }
+
+/* Date and time fields: Safari on iPhone gives them an own minimum width and centers the value, so a date
+   field stuck out past the others and scrolled the page sideways. They take the width of every other field
+   and show the value at the start. The appearance reset is for iOS only (-webkit-touch-callout exists only
+   there); elsewhere it would drop the calendar button. */
+.jn-field__control:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]) { min-inline-size: 0; max-inline-size: 100%; }
+.jn-field__control::-webkit-date-and-time-value { min-block-size: 1lh; text-align: start; }
+@supports (-webkit-touch-callout: none) {
+  .jn-field__control:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]) { -webkit-appearance: none; appearance: none; display: block; }
+}
+
+/* A color field: the native picker as a swatch exactly as high as a text field, so it lines up with the
+   fields beside it. */
+.jn-field__control[type="color"] { width: calc(var(--jn-size-target) * 2); padding: var(--jn-space-1); cursor: pointer; }
+.jn-field__control[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.jn-field__control[type="color"]::-webkit-color-swatch { border: 0; border-radius: var(--jn-radius-s); }
+.jn-field__control[type="color"]::-moz-color-swatch { border: 0; border-radius: var(--jn-radius-s); }
+
+/* Input group (prefix, suffix, NumberField's buttons): everything shares the control's frame, so "€",
+   "https://" or "kg" read as part of the field. Affixes are text, not controls, and are read with the input via
+   aria-describedby. Borders meet without doubling: a part before the control drops its end border, a part
+   after it its start border; only the outer ends are rounded. */
+.jn-field__group { display: flex; align-items: stretch; min-width: 0; }
+.jn-field__group .jn-field__control { flex: 1 1 auto; min-width: 0; }
+.jn-field--xs .jn-field__group .jn-field__control,
+.jn-field--s .jn-field__group .jn-field__control,
+.jn-field--m .jn-field__group .jn-field__control { flex: 0 1 auto; }
+.jn-field__affix {
+  display: flex; align-items: center; flex: none;
+  padding-inline: var(--jn-space-3);
+  border: 1px solid var(--jn-color-quiet); background: var(--jn-color-soft); color: var(--jn-color-ink);
+  white-space: nowrap;
+}
+.jn-field__group > * { border-radius: 0; }
+.jn-field__group > :first-child { border-start-start-radius: var(--jn-radius-m); border-end-start-radius: var(--jn-radius-m); }
+.jn-field__group > :last-child { border-start-end-radius: var(--jn-radius-m); border-end-end-radius: var(--jn-radius-m); }
+.jn-field__group > :has(~ .jn-field__control) { border-inline-end: 0; }
+.jn-field__group > .jn-field__control ~ * { border-inline-start: 0; }
+/* The focus ring of one part is drawn over its neighbours, not under them. */
+.jn-field__group > :focus-visible { position: relative; z-index: 1; }
+
+/* Buttons in the frame: TextField's clear button and PasswordField's Show / Hide. Real buttons in the tab
+   order after the input, at least the target size, in the frame's colors. A hidden clear button gives the
+   input its outer corner and border back. */
+.jn-field__clear, .jn-field__action {
+  flex: none; min-inline-size: var(--jn-size-target); min-block-size: var(--jn-size-target);
+  padding: 0 var(--jn-space-3);
+  font: inherit; font-weight: var(--jn-weight-bold);
+  border: 1px solid var(--jn-color-quiet); background: var(--jn-color-paper); color: var(--jn-color-ink);
+  cursor: pointer;
+}
+.jn-field__clear { font-size: var(--jn-text-l); line-height: 1; padding: 0; }
+@media (hover: hover) { .jn-field__clear:hover, .jn-field__action:hover { background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-field__clear, .jn-field__action { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-field__clear:active, .jn-field__action:active { background: var(--jn-color-soft); }
+.jn-field__group > :has(+ [hidden]:last-child) {
+  border-start-end-radius: var(--jn-radius-m); border-end-end-radius: var(--jn-radius-m);
+}
+/* A search input with our clear button drops the browser's own, smaller one, so there is one × only. */
+.jn-field__group:has(.jn-field__clear) .jn-field__control::-webkit-search-cancel-button { appearance: none; }

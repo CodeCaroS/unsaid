@@ -28,7 +28,8 @@ export function ticks(duration) {
 }
 
 
-export function layoutTimeline({ duration, lanes = [] }) {
+// rangeLabel words each event's span for screen readers: "{start} to {end}".
+export function layoutTimeline({ duration, lanes = [], rangeLabel = "{start} to {end}" }) {
   const d = Math.max(Number(duration) || 0, 1e-9);
   return {
     ticks: ticks(duration),
@@ -42,7 +43,7 @@ export function layoutTimeline({ duration, lanes = [] }) {
           const reach = at + Math.max(span, MIN_SHARE);
           let row = ends.findIndex(end => end <= at);
           if (row === -1) { row = ends.length; ends.push(reach); } else ends[row] = reach;
-          return { ...e, at: round(at), span: round(span), row, label: `${formatTime(e.start)} to ${formatTime(e.end)}` };
+          return { ...e, at: round(at), span: round(span), row, label: rangeLabel.replace(/\{(start|end)\}/g, (m, k) => formatTime(e[k])) };
         });
       return { ...lane, events, rows: Math.max(1, ends.length) };
     }),

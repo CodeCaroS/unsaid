@@ -4,7 +4,7 @@
   border-radius: var(--jn-radius-round); background: var(--jn-color-soft);
 }
 .jn-progress__fill {
-  position: absolute; inset: 0 auto 0 0; width: 100%;
+  position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 100%;
   background: var(--jn-color-accent); border-radius: inherit;
   /* Full width, moved left by what is missing: translate stays on the compositor, width would relayout every frame. */
   translate: calc(var(--jn-progress, 0%) - 100%) 0;
@@ -16,10 +16,14 @@
   .jn-progress[aria-valuenow] { --jn-progress: calc(attr(aria-valuenow type(<number>), 0) * 1%); }
 }
 .jn-progress--indeterminate .jn-progress__fill {
-  width: 30%; translate: none; animation: jn-progress-run 1.2s var(--jn-motion-ease) infinite;
+  width: 30%; translate: none; animation: jn-progress-run var(--jn-motion-loop) var(--jn-motion-ease) infinite;
 }
 @keyframes jn-progress-run { from { translate: -100%; } to { translate: 340%; } }
+/* Right to left: the fill grows from the right. */
+.jn-progress:dir(rtl) .jn-progress__fill { translate: calc(100% - var(--jn-progress, 0%)) 0; }
+.jn-progress--indeterminate:dir(rtl) .jn-progress__fill { translate: none; animation-name: jn-progress-run-rtl; }
+@keyframes jn-progress-run-rtl { from { translate: 100%; } to { translate: -340%; } }
 @media (prefers-reduced-motion: reduce) {
   .jn-progress__fill { transition: none; }
-  .jn-progress--indeterminate .jn-progress__fill { animation: none; width: 100%; opacity: .4; }
+  .jn-progress--indeterminate .jn-progress__fill, .jn-progress--indeterminate:dir(rtl) .jn-progress__fill { animation: none; width: 100%; opacity: .4; }
 }

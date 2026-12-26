@@ -1,0 +1,47 @@
+/* Combobox: a text field with a list of matching options right below it. The list is part of the page
+   (not the top layer), so it sits under the field and scrolls with it; keep it out of containers that
+   clip. The active option (aria-activedescendant) gets the soft background and a line in the accent
+   color; with several choices, chosen options show a check and the chosen values are chips above the
+   field, each a button that removes it. "No results" and "Loading…" show in the list; the status line
+   for screen readers says the same and the number of results. */
+.jn-combobox__box { position: relative; }
+.jn-combobox__popup {
+  position: absolute; inset-inline: 0; top: calc(100% + var(--jn-space-1)); z-index: 3;
+  box-sizing: border-box; padding: var(--jn-space-1);
+  border: 1px solid var(--jn-color-edge); border-radius: var(--jn-radius-m);
+  background: var(--jn-color-raised); background-clip: padding-box; color: var(--jn-color-ink);
+}
+.jn-combobox__list { list-style: none; margin: 0; padding: 0; max-height: min(16rem, 45svh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; /* no sideways jump when the list starts or stops scrolling */ }
+.jn-combobox__option {
+  display: flex; align-items: center; gap: var(--jn-space-2);
+  min-height: var(--jn-size-target); padding: var(--jn-size-control-pad) var(--jn-space-3); cursor: pointer;
+  border-radius: max(0px, calc(var(--jn-radius-m) - var(--jn-space-1))); /* concentric: popup radius minus its padding */
+}
+.jn-combobox__option[hidden] { display: none; }
+@media (hover: hover) { .jn-combobox__option:hover { background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-combobox__option { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-combobox__option:active { background: var(--jn-color-soft); }
+.jn-combobox__option[data-active] { background: var(--jn-color-soft); box-shadow: inset var(--jn-size-line) 0 var(--jn-color-accent); }
+.jn-combobox__list[aria-multiselectable="true"] .jn-combobox__option::before { content: "" / ""; width: 1em; flex: none; }
+.jn-combobox__list[aria-multiselectable="true"] .jn-combobox__option[aria-selected="true"]::before { content: var(--jn-glyph-check) / ""; font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-weight, var(--jn-weight-bold)); }
+.jn-combobox__note { margin: 0; padding: var(--jn-space-2) var(--jn-space-3); color: var(--jn-color-quiet); }
+.jn-combobox__list:not(:has(> :not([hidden]))) { display: none; }
+
+.jn-combobox__chosen { display: flex; flex-wrap: wrap; gap: var(--jn-space-1); margin: 0; padding: 0; list-style: none; }
+.jn-combobox__chosen:empty { display: none; }
+.jn-combobox__chip {
+  display: inline-flex; align-items: center; gap: var(--jn-space-1);
+  min-height: var(--jn-size-target-min); padding: 2px var(--jn-space-2); /* 2px nudge: a wrapped label keeps air above and below */
+  font: inherit; font-size: var(--jn-text-s); line-height: var(--jn-leading-tight);
+  color: var(--jn-color-paper); background: var(--jn-color-ink);
+  border: 1px solid var(--jn-color-ink); border-radius: var(--jn-radius-s); cursor: pointer;
+}
+.jn-combobox__chip { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (forced-colors: none) { .jn-combobox__chip:active { color: var(--jn-color-ink); background: var(--jn-color-soft); } }
+@media (pointer: coarse) { .jn-combobox__chip { min-height: var(--jn-size-target); } }
+.jn-combobox__x::before { content: var(--jn-glyph-clear) / ""; font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-weight, var(--jn-weight-bold)); }
+.jn-combobox__input[aria-expanded="true"] { border-color: var(--jn-color-ink); }
+.jn-combobox__status { margin: 0; }
+/* Right to left: the edge sits on the right. */
+.jn-combobox__option[data-active]:dir(rtl) { box-shadow: inset calc(var(--jn-size-line) * -1) 0 var(--jn-color-accent); }

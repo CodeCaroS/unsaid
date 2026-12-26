@@ -5,3 +5,13 @@
   font: inherit; font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold);
   color: var(--jn-color-quiet); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
+/* Kbd in running text: each key a small keycap, compact enough to sit in a line of text without
+   stretching it. A thicker bottom edge gives the cap its depth (a border, not a shadow); the caps sit
+   close together, so the shortcut reads as one. */
+.jn-kbd__keys { display: inline-flex; gap: calc(var(--jn-space-1) / 2); vertical-align: baseline; }
+.jn-kbd__key {
+  display: inline-block; min-inline-size: 1.5em; padding: 0 var(--jn-space-1); box-sizing: border-box;
+  font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); line-height: 1.4; text-align: center; color: var(--jn-color-ink);
+  background: var(--jn-color-raised); border: var(--jn-size-border) solid var(--jn-color-edge);
+  border-block-end-width: calc(var(--jn-size-border) * 2); border-radius: var(--jn-radius-s);
+}

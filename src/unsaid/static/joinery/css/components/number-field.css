@@ -1,0 +1,24 @@
+/* Number field: a TextField frame (label, hint, error, jn-field__group) with − and + buttons at its ends.
+   The buttons are as high as the control and at least the minimum target wide. */
+.jn-number__input { text-align: end; font-variant-numeric: tabular-nums; }
+/* A narrowed field (any jn-field-- width step) is as wide as its parts, so the + button sits right after the input, never at the far edge. */
+.jn-number[class*="jn-field--"] .jn-field__group { inline-size: fit-content; max-inline-size: 100%; }
+/* The native spinners are tiny targets; the buttons replace them. Arrow keys still step the input. */
+.jn-number__input::-webkit-inner-spin-button,
+.jn-number__input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.jn-number__input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.jn-number__step {
+  flex: none; min-inline-size: var(--jn-size-target); min-block-size: var(--jn-size-target);
+  padding: 0 var(--jn-space-2);
+  font: inherit; font-size: var(--jn-text-l); line-height: 1;
+  border: 1px solid var(--jn-color-quiet); background: var(--jn-color-soft); color: var(--jn-color-ink);
+  cursor: pointer; touch-action: manipulation;
+}
+@media (hover: hover) { .jn-number__step:hover { background: var(--jn-color-paper); } }
+/* At min or max, or when the field is disabled: faded like every aria-disabled button. */
+.jn-number__step[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); cursor: not-allowed; }
+@media (hover: hover) { .jn-number__step[aria-disabled="true"]:hover { background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-number__step { -webkit-tap-highlight-color: transparent; }
+/* The step rests on soft already, so pressed mixes ink into it. */
+.jn-number__step:active:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--jn-color-ink) 14%, var(--jn-color-soft)); }

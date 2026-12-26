@@ -1,0 +1,56 @@
+/* Calendar: one month to choose a day. Every day is a full-size target; the chosen day is filled with the
+   accent, today has an inner ink ring, days that carry something have a dot under the number, and days that
+   cannot be chosen are faded and struck through, so none of these depends on color alone. */
+.jn-calendar { display: inline-block; max-inline-size: 100%; font-size: var(--jn-text-m); }
+.jn-calendar__nav { display: flex; align-items: center; justify-content: space-between; gap: var(--jn-space-1); }
+.jn-calendar__step {
+  display: grid; place-items: center; inline-size: var(--jn-size-target); block-size: var(--jn-size-target); padding: 0;
+  color: var(--jn-color-ink); background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer; flex: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.jn-calendar__step[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); cursor: not-allowed; }
+/* A chevron drawn from two borders, pointing back for the previous month and ahead for the next. */
+.jn-calendar__chevron { display: block; inline-size: 0.625rem; block-size: 0.625rem; border-block-start: var(--jn-size-line) solid currentColor; border-inline-start: var(--jn-size-line) solid currentColor; transform: rotate(-45deg); }
+.jn-calendar__step[data-step="1"] .jn-calendar__chevron { transform: rotate(135deg); }
+.jn-calendar__step[data-step="-1"]:dir(rtl) .jn-calendar__chevron { transform: rotate(135deg); }
+.jn-calendar__step[data-step="1"]:dir(rtl) .jn-calendar__chevron { transform: rotate(-45deg); }
+.jn-calendar__grid { border-collapse: collapse; }
+.jn-calendar__title { flex: 1; min-inline-size: 0; line-height: var(--jn-leading-tight); text-align: center; font-weight: var(--jn-weight-bold); }
+.jn-calendar__weekday { padding: var(--jn-space-1) 0; font-size: var(--jn-text-s); font-weight: var(--jn-weight-regular); color: var(--jn-color-quiet); text-align: center; }
+.jn-calendar__slot { padding: 0; text-align: center; }
+.jn-calendar__day {
+  position: relative; display: grid; place-items: center; inline-size: var(--jn-size-target); min-block-size: var(--jn-size-target);
+  font: inherit; font-variant-numeric: tabular-nums; color: var(--jn-color-ink); background: transparent; border: 0; border-radius: var(--jn-radius-round); cursor: pointer;
+  line-height: var(--jn-leading-tight); /* after font: the day stays 44 px at 200 % text */
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  /* Every surface (chosen, hover, pressed) is drawn inside the same inset as today's ring, so two circles side
+     by side keep a gap; the target stays the whole cell. */
+  --jn-calendar-inset: calc((var(--jn-size-target) - 28px) / 4); /* 4px in a 44px cell, 1px in a compact 32px one */
+  box-sizing: border-box; padding: var(--jn-calendar-inset); background-clip: content-box;
+}
+/* The focus ring hugs the drawn circle, not the cell, so it keeps clear of the circle next door. */
+.jn-calendar__day:focus-visible { outline-offset: calc(var(--jn-focus-offset) - var(--jn-calendar-inset)); }
+/* Today: a ring of its own (an even border on a circle, not an outline, which Safari draws unevenly on round
+   boxes), inset from the cell so it keeps a gap to a chosen day beside it. */
+.jn-calendar__day[aria-current="date"]::before {
+  content: ""; position: absolute; inset: var(--jn-calendar-inset); border: var(--jn-size-border) solid currentColor;
+  border-radius: var(--jn-radius-round); pointer-events: none;
+}
+.jn-calendar__day[aria-current="date"]:focus-visible::before { content: none; }
+.jn-calendar__slot[aria-selected="true"] > .jn-calendar__day { color: var(--jn-color-on-accent); background-color: var(--jn-color-accent); font-weight: var(--jn-weight-bold); }
+.jn-calendar__day[data-marked]::after {
+  content: ""; position: absolute; inset-block-end: calc(var(--jn-calendar-inset) * 2); inset-inline-start: 50%; inline-size: calc(var(--jn-size-dot) * 0.75); block-size: calc(var(--jn-size-dot) * 0.75);
+  border-radius: var(--jn-radius-round); background: currentColor; translate: -50% 0;
+}
+.jn-calendar__day[data-marked]:dir(rtl)::after { translate: 50% 0; }
+.jn-calendar__day[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); text-decoration: line-through; cursor: not-allowed; }
+@media (hover: hover) {
+  .jn-calendar__step:not([aria-disabled="true"]):hover,
+  .jn-calendar__slot:not([aria-selected="true"]) > .jn-calendar__day:not([aria-disabled="true"]):hover { background-color: var(--jn-color-soft); }
+}
+.jn-calendar__step:not([aria-disabled="true"]):active,
+.jn-calendar__slot:not([aria-selected="true"]) > .jn-calendar__day:not([aria-disabled="true"]):active { background-color: var(--jn-color-soft); }
+@media (forced-colors: active) {
+  .jn-calendar__slot[aria-selected="true"] > .jn-calendar__day { forced-color-adjust: none; color: HighlightText; background-color: Highlight; }
+  .jn-calendar__day[aria-disabled="true"] { color: GrayText; }
+}

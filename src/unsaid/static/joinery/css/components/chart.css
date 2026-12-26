@@ -1,0 +1,6 @@
+/* Charts (BarChart, LineChart): one series each, drawn in the accent, with every number that matters written
+   as text beside the picture, so nothing depends on color, a legend or hovering. This file holds the frame
+   both share: a figure with its title and a one-sentence summary. */
+.jn-chart { display: grid; gap: var(--jn-space-2); margin: 0; min-inline-size: 0; }
+.jn-chart__title { font-weight: var(--jn-weight-bold); }
+.jn-chart__summary { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }

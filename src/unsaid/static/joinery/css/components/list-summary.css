@@ -1,5 +1,5 @@
 /* List summary: one line of counts for a whole list ("3 running · 12 waiting · about 4 min left"). Numbers
    in tabular figures so the line doesn't jump as they change; the dots are decoration, not read. */
 .jn-summary { display: flex; flex-wrap: wrap; gap: var(--jn-space-1) var(--jn-space-2); margin: 0; color: var(--jn-color-quiet); font-size: var(--jn-text-s); }
-.jn-summary__item + .jn-summary__item::before, .jn-summary__note::before { content: "·" / ""; margin-inline-end: var(--jn-space-2); }
+.jn-summary__item + .jn-summary__item::before, .jn-summary__item + .jn-summary__note::before { content: "·" / ""; margin-inline-end: var(--jn-space-2); }
 .jn-summary__count { color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); font-variant-numeric: tabular-nums; }

@@ -18,10 +18,22 @@ export const CONTRAST_PAIRS = [
   ["quiet", "raised", 4.5, "secondary text on dialogs and sheets"],
   ["error", "raised", 4.5, "error text in dialogs"],
   ["ok", "paper", 4.5, "success text"],
+  ["error", "soft", 4.5, "error text on recessed surfaces, pressed danger button"],
+  ["ok", "soft", 4.5, "success text on recessed surfaces"],
+  ["ok", "raised", 4.5, "success text in dialogs"],
+  ["accent", "raised", 3, "switch, checkbox and progress fill in dialogs (non-text)"],
   ["accent", "paper", 3, "running status, progress fill, rail marker (non-text)"],
   ["quiet", "paper", 3, "text field border (non-text)"],
+  ["code-keyword", "soft", 4.5, "keywords and tags in a CodeBlock"],
+  ["code-string", "soft", 4.5, "strings in a CodeBlock"],
+  ["code-literal", "soft", 4.5, "numbers, names and values in a CodeBlock"],
+  ["code-keyword", "paper", 4.5, "highlighted code on the page"],
+  ["code-string", "paper", 4.5, "highlighted code on the page"],
+  ["code-literal", "paper", 4.5, "highlighted code on the page"],
 ];
-export const COLOR_NAMES = ["paper", "ink", "quiet", "line", "edge", "soft", "raised", "marker", "marker-text", "marker-edge", "accent", "on-accent", "error", "ok"];
+export const COLOR_NAMES = ["paper", "ink", "quiet", "line", "edge", "soft", "raised", "marker", "marker-text", "marker-edge", "accent", "on-accent", "error", "ok", "code-keyword", "code-string", "code-literal"];
+// Code colors are optional in a theme file: what is missing is derived (codeColors) and checked like the rest.
+export const CODE_COLOR_NAMES = ["code-keyword", "code-string", "code-literal"];
 export const NAME_PATTERN = /^[a-z][a-z0-9-]{0,30}$/;
 
 // sRGB hex <-> OKLCH (Björn Ottosson's OKLab, https://bottosson.github.io/posts/oklab/).
@@ -82,6 +94,27 @@ function push(hex, bg, min) {
   return hex;
 }
 
+// Three hues far apart (blue-violet, green, amber-brown), dark enough on light ground and light enough on
+// dark ground, then moved until they reach 4.5:1 on soft and paper.
+const CODE_HUES = { "code-keyword": 275, "code-string": 155, "code-literal": 50 };
+function codeColors(colors, dark) {
+  const out = {};
+  for (const [k, h] of Object.entries(CODE_HUES)) {
+    let hex = colors[k] ?? oklchToHex(dark ? { l: 0.8, c: 0.11, h } : { l: 0.46, c: 0.14, h });
+    for (let i = 0; i < 3; i++) for (const bg of ["soft", "paper"]) hex = push(hex, colors[bg], 4.5);
+    out[k] = hex;
+  }
+  return out;
+}
+
+/** A theme from a file, with the code colors it leaves out derived from its own paper and soft. */
+export function withCodeColors(theme) {
+  const colors = { ...theme.colors };
+  const [light, dark] = [0, 1].map(i => codeColors(Object.fromEntries(Object.entries(colors).map(([k, v]) => [k, v[i]])), i === 1));
+  for (const k of CODE_COLOR_NAMES) colors[k] ??= [light[k], dark[k]];
+  return { ...theme, colors };
+}
+
 function scheme(accent, dark, overrides) {
   const { c, h } = accent;
   const n = (l, chroma = 0.008) => oklchToHex({ l, c: Math.min(chroma, c), h });
@@ -97,7 +130,7 @@ function scheme(accent, dark, overrides) {
   colors["marker-edge"] = "transparent";
   colors["on-accent"] = dark ? colors.paper : "#ffffff";
   colors.edge = `${colors.ink}1f`;
-  Object.assign(colors, overrides);
+  Object.assign(colors, codeColors(colors, dark), overrides);
   // Fix what fails: foregrounds move away from their background.
   for (let round = 0; round < 3; round++) {
     for (const [fg, bg, min] of CONTRAST_PAIRS) {
@@ -110,26 +143,59 @@ function scheme(accent, dark, overrides) {
 }
 
 /**
- * A full theme from one accent: { name, label, description, font, colors: { token: [light, dark] } }.
- * marker: an own highlighter color (default: a light tint of the accent). font: a font stack.
+ * Corners a theme may choose (#83): one set for the whole theme, so every control, surface and mark keeps the
+ * same relation (s, m and l keep their order). slight is the default tokens.json carries; the round circles
+ * and thin lines stay round in every set. The focus ring follows the corners by itself (outline follows border-radius).
  */
-export function createTheme({ name, label = name, accent, marker, font, description = "" }) {
+export const CORNERS = {
+  sharp: { s: "0px", m: "0px", l: "0px" },
+  slight: { s: "3px", m: "6px", l: "8px" },
+  round: { s: "6px", m: "12px", l: "16px" },
+};
+
+/**
+ * A full theme from one accent: { name, label, description, font, corners, colors: { token: [light, dark] } }.
+ * marker: an own highlighter color (default: a light tint of the accent). font: a font stack. corners: a key
+ * of CORNERS (default: the tokens' own, slight).
+ */
+export function createTheme({ name, label = name, accent, marker, font, corners, description = "" }) {
   if (!NAME_PATTERN.test(name ?? "")) throw new Error(`theme name must be lowercase letters, digits and dashes: ${name}`);
+  if (corners !== undefined && !CORNERS[corners]) throw new Error(`corners must be one of ${Object.keys(CORNERS).join(", ")}`);
   const base = hexToOklch(accent);
   const extra = marker ? { marker } : {};
   const light = scheme(base, false, extra), dark = scheme(base, true, extra);
   const colors = Object.fromEntries(COLOR_NAMES.map(k => [k, [light[k], dark[k]]]));
-  return { name, label, description, ...(font ? { font } : {}), colors };
+  return { name, label, description, ...(font ? { font } : {}), ...(corners ? { corners } : {}), colors };
 }
 
-/** The CSS for one theme: a [data-theme] block with light-dark() pairs, and the font if it has one. */
+/** tokens.json shadow.raised, kept in step by tests/contrast.test.js: the geometry and black at 18 %. */
+export const SHADOW_RAISED = "0 16px 48px 0 #0000002e";
+const splitShadow = s => { const at = s.lastIndexOf(" "); return [s.slice(0, at), s.slice(at + 1)]; };
+/** The shadow's color with the ink's hue and the shadow's own alpha; black when the ink is no plain hex color. */
+export function tintShadowColor(color, ink) {
+  const alpha = /^#[0-9a-f]{8}$/i.test(color) ? color.slice(7) : "ff";
+  return /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(ink ?? "") ? `${ink.slice(0, 7)}${alpha}` : color;
+}
+/** A one-layer shadow ("x y blur spread #color") tinted with the ink, as the light scheme of a theme uses it. */
+export const tintShadow = (shadow, ink) => { const [geometry, color] = splitShadow(shadow); return `${geometry} ${tintShadowColor(color, ink)}`; };
+
+/** The CSS for one theme: a [data-theme] block with light-dark() pairs, the shadow in its ink, and the font and corners if it has them. */
 export function themeCss(theme, { selector = `:root[data-theme="${theme.name}"]`, prefix = "jn" } = {}) {
   if (!NAME_PATTERN.test(theme.name)) throw new Error(`bad theme name: ${theme.name}`);
   const safe = v => { if (!/^(#[0-9a-f]{6}([0-9a-f]{2})?|transparent)$/i.test(v)) throw new Error(`not a color: ${v}`); return v; };
   const lines = COLOR_NAMES.map(k => `  --${prefix}-color-${k}: light-dark(${safe(theme.colors[k][0])}, ${safe(theme.colors[k][1])});`);
+  // The raised shadow takes the theme's light ink, at the strength of the black one, so it belongs to the
+  // theme's colors; dark mode keeps black, where a light ink would glow instead of shade.
+  const [geometry, black] = splitShadow(SHADOW_RAISED);
+  lines.push(`  --${prefix}-shadow-raised: ${geometry} light-dark(${tintShadowColor(black, theme.colors.ink[0])}, ${black});`);
   if (theme.font) {
     if (/[;{}<>\\]/.test(theme.font)) throw new Error("font stack must not contain ; { } < > or \\");
     lines.push(`  --${prefix}-font-sans: ${theme.font};`);
+  }
+  if (theme.corners) {
+    const set = CORNERS[theme.corners];
+    if (!set) throw new Error(`corners must be one of ${Object.keys(CORNERS).join(", ")}`);
+    for (const k of ["s", "m", "l"]) lines.push(`  --${prefix}-radius-${k}: ${set[k]};`);
   }
   return `${selector} {\n${lines.join("\n")}\n}\n`;
 }

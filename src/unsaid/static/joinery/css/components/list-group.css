@@ -5,3 +5,5 @@
 .jn-group__count { color: var(--jn-color-quiet); font-weight: var(--jn-weight-regular); font-variant-numeric: tabular-nums; }
 .jn-group__list { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--jn-color-ink); }
 .jn-group__more { display: inline-flex; align-items: center; min-height: var(--jn-size-target); margin-top: var(--jn-space-1); }
+.jn-group__more { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-group__more:active { text-decoration-thickness: var(--jn-size-mark); }

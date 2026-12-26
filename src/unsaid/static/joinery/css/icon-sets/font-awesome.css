@@ -1,0 +1,25 @@
+/* joinery's own glyphs from Font Awesome Free 6 or 7 (the solid web font). Load Font Awesome's CSS yourself, then
+   this file after joinery.css. It is also the template for any other icon font: set the font, then the characters.
+   The named icons of Icon, iconStart and iconEnd are swapped with setIcons(), see THEMES.md. */
+:root {
+  --jn-glyph-font: "Font Awesome 7 Free", "Font Awesome 6 Free", system-ui, sans-serif;
+  --jn-glyph-weight: 900;
+  --jn-glyph-close: "\f00d";
+  --jn-glyph-clear: "\f00d";
+  --jn-glyph-check: "\f00c";
+  --jn-glyph-alert: "\21";
+  --jn-glyph-minus: "\f068";
+  --jn-glyph-plus: "\2b";
+  --jn-glyph-star: "\f005";
+  --jn-glyph-star-empty: "\f005";
+  --jn-glyph-star-empty-weight: 400; /* the outlined star is the regular style of the same character */
+  --jn-glyph-separator-weight: 400; /* the slash between breadcrumbs stays a character of the text */
+  --jn-glyph-sort-size: 1em; /* the arrows are wider than a digit */
+  --jn-glyph-sort: "\f0dc";
+  --jn-glyph-sort-up: "\f062";
+  --jn-glyph-sort-down: "\f063";
+  --jn-glyph-chevron: "\f054";
+  --jn-glyph-chevron-line: 0;
+  --jn-glyph-chevron-turn: 0deg;
+  --jn-glyph-chevron-mirror: -1;
+}

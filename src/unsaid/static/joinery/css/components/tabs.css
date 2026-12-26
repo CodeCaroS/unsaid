@@ -1,0 +1,17 @@
+/* Tabs: a row of tabs on a line, the selected one in ink with an accent underline, and the panels below.
+   It stays the regular weight, so switching never changes a tab's width and the row never jumps. The row
+   wraps on narrow screens instead of scrolling sideways. */
+.jn-tabs { display: grid; gap: var(--jn-space-3); }
+.jn-tabs__list { display: flex; flex-wrap: wrap; gap: 0 var(--jn-space-1); border-block-end: 1px solid var(--jn-color-line); }
+.jn-tabs__tab {
+  min-height: var(--jn-size-target); padding: 0 var(--jn-space-3);
+  font: inherit; color: var(--jn-color-quiet); background: transparent; border: 0; border-radius: var(--jn-radius-m) var(--jn-radius-m) 0 0; cursor: pointer;
+}
+@media (hover: hover) { .jn-tabs__tab:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-tabs__tab { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-tabs__tab:active { color: var(--jn-color-ink); background: var(--jn-color-soft); }
+.jn-tabs__tab[aria-selected="true"] {
+  color: var(--jn-color-ink); box-shadow: inset 0 calc(var(--jn-size-line) * -1) var(--jn-color-accent);
+}
+.jn-tabs__panel[hidden] { display: none; }

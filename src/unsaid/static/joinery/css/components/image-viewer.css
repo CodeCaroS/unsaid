@@ -1,0 +1,10 @@
+/* ImageViewer: a small button that opens a picture large in a Dialog. The picture is as wide as the dialog,
+   but never narrower than 48rem, so its details stay readable on a phone: there it scrolls in both
+   directions inside its own region, and neither the dialog nor the page scrolls sideways. */
+.jn-image-viewer { display: inline-block; }
+.jn-image-viewer__dialog { box-sizing: border-box; width: min(75rem, calc(100vw - 2 * var(--jn-space-3))); }
+.jn-image-viewer__pan {
+  overflow: auto; overscroll-behavior: contain; max-block-size: calc(100dvh - 14rem); min-block-size: 8rem;
+  border-radius: var(--jn-radius-m); background: var(--jn-color-soft);
+}
+.jn-image-viewer__image { display: block; inline-size: 100%; min-inline-size: 48rem; block-size: auto; }

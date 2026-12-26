@@ -1,0 +1,24 @@
+/* ChatLog: messages oldest first. Own messages sit at the end side on the soft surface, others at the start
+   on paper with a line; every message also names its author, so the difference never rests on position or
+   color alone. Bubbles stop at a readable measure. */
+.jn-chat { min-width: 0; }
+.jn-chat__list { display: grid; gap: var(--jn-space-3); margin: 0; padding: 0; list-style: none; }
+.jn-chat__message { display: grid; gap: var(--jn-space-1); justify-items: start; max-width: min(100%, 36rem); }
+.jn-chat__message--own { justify-self: end; justify-items: end; }
+.jn-chat__meta { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-chat__author { font-weight: var(--jn-weight-bold); color: var(--jn-color-ink); }
+.jn-chat__time { font-variant-numeric: tabular-nums; }
+.jn-chat__bubble {
+  margin: 0; padding: var(--jn-space-2) var(--jn-space-3);
+  border: var(--jn-size-border) solid var(--jn-color-line); border-radius: var(--jn-radius-l);
+  background: var(--jn-color-paper); overflow-wrap: anywhere; white-space: pre-line;
+}
+.jn-chat__message--own .jn-chat__bubble { background: var(--jn-color-soft); border-color: transparent; }
+.jn-chat__attachments { display: grid; gap: var(--jn-space-1); margin: 0; padding: 0; list-style: none; }
+.jn-chat__attachment {
+  display: inline-flex; align-items: center; gap: var(--jn-space-2); min-height: var(--jn-size-target);
+  color: var(--jn-color-ink); overflow-wrap: anywhere;
+}
+.jn-chat__attachment { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-chat__attachment:active { text-decoration-thickness: var(--jn-size-mark); }
+.jn-chat__size { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }

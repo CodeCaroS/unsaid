@@ -5,19 +5,31 @@
   padding: var(--jn-space-4); border: 1px solid var(--jn-color-edge); border-radius: var(--jn-radius-l);
   background: var(--jn-color-raised); background-clip: padding-box; color: var(--jn-color-ink);
   overscroll-behavior: contain;
-  box-shadow: 0 var(--jn-space-3) var(--jn-space-6) color-mix(in srgb, var(--jn-color-ink) 18%, transparent);
+  box-shadow: var(--jn-shadow-raised);
   /* Appears from just below full size, never from 0. overlay and display keep it in the top layer while it fades out. */
   transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), scale var(--jn-motion-fast) var(--jn-motion-ease),
     overlay var(--jn-motion-fast) allow-discrete, display var(--jn-motion-fast) allow-discrete;
 }
 .jn-dialog:not([open]) { opacity: 0; scale: var(--jn-motion-enter); }
 @starting-style { .jn-dialog[open] { opacity: 0; scale: var(--jn-motion-enter); } }
-.jn-dialog::backdrop { background: color-mix(in srgb, var(--jn-color-paper) 40%, transparent); backdrop-filter: blur(6px);
+.jn-dialog::backdrop { background: color-mix(in srgb, var(--jn-color-paper) 40%, transparent); backdrop-filter: blur(var(--jn-size-blur));
   transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), overlay var(--jn-motion-fast) allow-discrete, display var(--jn-motion-fast) allow-discrete;
 }
 .jn-dialog:not([open])::backdrop { opacity: 0; }
 @starting-style { .jn-dialog[open]::backdrop { opacity: 0; } }
 .jn-dialog__title { margin: 0 0 var(--jn-space-2); font-size: var(--jn-text-l); line-height: var(--jn-leading-tight); }
+/* Title and close button in one row; the button sits at the end, its 44px target reaching into the padding
+   so the title keeps its place. */
+.jn-dialog__bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--jn-space-2); margin-block-end: var(--jn-space-2); }
+.jn-dialog__bar .jn-dialog__title { margin: 0; align-self: center; }
+.jn-dialog__close {
+  display: inline-grid; place-items: center; min-width: var(--jn-size-target); min-height: var(--jn-size-target);
+  margin: calc(var(--jn-space-2) * -1); padding: 0; font: inherit; font-size: var(--jn-text-l); line-height: 1;
+  color: inherit; background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+@media (hover: hover) { .jn-dialog__close:hover { background: var(--jn-color-soft); } }
+.jn-dialog__close:active { background: var(--jn-color-soft); }
 .jn-dialog__body > :first-child { margin-top: 0; }
 .jn-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--jn-space-2); margin-top: var(--jn-space-5); }
 @media (prefers-reduced-transparency: reduce) { .jn-dialog::backdrop { backdrop-filter: none; background: var(--jn-color-paper); opacity: .85; } }
@@ -26,3 +38,6 @@
   .jn-dialog, .jn-dialog:not([open]) { scale: none; }
   @starting-style { .jn-dialog[open] { scale: none; } }
 }
+/* A modal dialog scrolls itself when it is taller than the window: its content keeps its width when an
+   error or a longer text makes it start scrolling. */
+.jn-dialog { scrollbar-gutter: stable both-edges; } /* both edges: centered content stays centered */

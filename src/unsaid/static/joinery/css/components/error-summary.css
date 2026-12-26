@@ -1,0 +1,37 @@
+/* Error summary: after a failed submit, the problems of the whole form as a list of links at the top of
+   main, above the h1. A calm callout on the soft surface with a bar in the error color at its start edge:
+   the bar, the symbol and the heading say what it is, while the heading and the links stay in ink at their
+   normal weight, so the list reads easily. Each link names the problem in the same words as the field's
+   message; its underline carries the error color. The focus ring keeps a gap around the whole block. */
+.jn-error-summary {
+  margin-block-end: var(--jn-space-5); padding: var(--jn-space-3) var(--jn-space-4);
+  background: var(--jn-color-soft); color: var(--jn-color-ink);
+  border-inline-start: var(--jn-size-mark) solid var(--jn-color-error); border-radius: var(--jn-radius-m);
+  outline-offset: var(--jn-space-1);
+}
+.jn-error-summary__body { display: grid; gap: var(--jn-space-2); }
+.jn-error-summary__title { display: flex; align-items: center; gap: var(--jn-space-2); margin: 0; font-size: var(--jn-text-m); font-weight: var(--jn-weight-bold); }
+.jn-error-summary__icon {
+  flex: none; display: block; width: 1.25em; height: 1.25em;
+  background: var(--jn-color-error); color: var(--jn-color-paper); border-radius: var(--jn-radius-round);
+}
+/* The mark is drawn, not typed: a glyph sits on the font's baseline and looks off-center in the circle. */
+.jn-error-summary__icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.jn-error-summary__list { display: grid; gap: var(--jn-space-1); margin: 0; padding-inline-start: 0; list-style: none; }
+.jn-error-summary__link {
+  color: inherit; text-decoration: underline; text-decoration-color: var(--jn-color-error);
+  text-decoration-thickness: 1px; text-underline-offset: 0.2em; overflow-wrap: anywhere;
+}
+.jn-error-summary__link { padding-block: var(--jn-space-1); } /* grows the target of the inline link to 24 px and moves nothing */
+@media (pointer: coarse) {
+  .jn-error-summary__link { display: inline-block; padding-block: calc((var(--jn-size-target) - var(--jn-text-m) * var(--jn-leading-body)) / 2); }
+}
+@media (hover: hover) { .jn-error-summary__link:hover { text-decoration-thickness: 2px; } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-error-summary__link { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-error-summary__link:active { text-decoration-thickness: var(--jn-size-mark); }
+/* Forced colors drop the soft surface and the colored bar: a frame and the system link color carry it. */
+@media (forced-colors: active) {
+  .jn-error-summary { border: 1px solid CanvasText; border-inline-start-width: var(--jn-size-mark); }
+  .jn-error-summary__icon { forced-color-adjust: none; background: CanvasText; color: Canvas; }
+}

@@ -3,8 +3,16 @@
    filled, current), that state gets a system color here, so it doesn't vanish. Checked in
    tests/behavior/forced-colors.test.js with forced colors emulated. */
 @media (forced-colors: active) {
+  /* Disabled: GrayText, the system's own disabled color, since faded colors become one color here. */
+  .jn-field__control:disabled, .jn-button[aria-disabled="true"], .jn-number__step[aria-disabled="true"],
+  .jn-switch[aria-disabled="true"], .jn-pagination__link[aria-disabled="true"],
+  .jn-check:has(:disabled) .jn-check__label, .jn-radios__option:has(:disabled) .jn-radios__label, .jn-range:has(:disabled),
+  .jn-field__group:has(> :disabled) > .jn-field__affix { color: GrayText; border-color: GrayText; }
+  /* The same for a disabled menu item and month button; the list class outranks menu.css, which comes later. */
+  .jn-menu__list .jn-menu__item[aria-disabled="true"], .jn-calendar .jn-calendar__step[aria-disabled="true"] { color: GrayText; }
   /* Pressed, checked, filled: Highlight on, Canvas off. forced-color-adjust: none keeps these exact pairs. */
   .jn-segmented__option[aria-pressed="true"],
+  .jn-toggle-group__item[aria-pressed="true"],
   .jn-chip[aria-pressed="true"],
   .jn-switch[aria-checked="true"] .jn-switch__track,
   .jn-progress__fill,
@@ -23,8 +31,13 @@
   .jn-switch__track, .jn-progress { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
   .jn-switch__thumb { forced-color-adjust: none; background: CanvasText; }
   .jn-switch[aria-checked="true"] .jn-switch__thumb { background: HighlightText; }
+  /* A focus ring on something that keeps its own colors (above) takes a system color too; inside a filled
+     segment it is the highlight's text color. */
+  .jn-root :is([aria-pressed="true"], .jn-segmented__option):focus-visible { outline-color: CanvasText; }
+  .jn-root .jn-segmented .jn-segmented__option[aria-pressed="true"]:focus-visible { outline-color: HighlightText; }
   /* The active command and the current rail item: an outline instead of the soft background. */
   .jn-command__option[aria-selected="true"],
+  .jn-combobox__option[data-active],
   .jn-rail__item[aria-current="page"],
   .jn-drawer__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
   /* Floating surfaces lose their fill; an edge keeps them apart from the page. */
@@ -34,4 +47,6 @@
   /* Placeholders stay visible as placeholders. */
   .jn-skeleton__media, .jn-skeleton__line { forced-color-adjust: none; background: GrayText; }
   .jn-upload__zone[data-dragging] { border-color: Highlight; }
+  /* The selected tab: its accent underline is a shadow, which forced colors drop, so a real border. */
+  .jn-tabs__tab[aria-selected="true"] { border-block-end: var(--jn-size-line) solid Highlight; }
 }
