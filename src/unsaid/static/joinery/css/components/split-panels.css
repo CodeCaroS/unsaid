@@ -1,0 +1,52 @@
+/* SplitPanels: two panes and a separator between them. The first pane takes --jn-split of the width (set
+   through the CSSOM, 50% before script runs). The separator is a thin line inside a target 24px wide (44px on
+   touch) that shows a resize cursor; focused, it gets the shared ring. Below 40rem of the container the panes stack
+   and the separator goes. Two small arrows on the line move it one step with a tap, so nobody has to drag. */
+.jn-split {
+  container-type: inline-size; display: grid; min-block-size: 0;
+  grid-template-columns: minmax(0, var(--jn-split, 50%)) var(--jn-size-target-min) minmax(0, 1fr);
+}
+@media (pointer: coarse) { .jn-split__separator.jn-split__separator { --jn-split-arrow: var(--jn-size-target); } }
+@media (pointer: coarse) { .jn-split { grid-template-columns: minmax(0, var(--jn-split, 50%)) var(--jn-size-target) minmax(0, 1fr); } }
+.jn-split__pane { min-inline-size: 0; overflow: auto; padding-inline: var(--jn-space-2); }
+.jn-split__separator {
+  --jn-split-arrow: var(--jn-size-target-min);
+  position: relative; isolation: isolate; display: grid; min-block-size: calc(2 * var(--jn-split-arrow) + var(--jn-space-4)); cursor: col-resize; touch-action: none; border-radius: var(--jn-radius-s);
+  -webkit-tap-highlight-color: transparent;
+}
+.jn-split__separator::before {
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(50% - 1px); inline-size: 2px; z-index: -1; background: var(--jn-color-line); /* 2px: the line, centered */
+}
+/* In the middle of the line, and beside a long pane they stay in the window. Behind the separator's own layer, so
+   its focus ring is drawn over them. */
+.jn-split__step {
+  position: sticky; inset-block: var(--jn-split-arrow) calc(2 * var(--jn-split-arrow) + var(--jn-space-4)); z-index: -1; grid-area: 1 / 1; align-self: center;
+  margin-block-end: calc(var(--jn-split-arrow) + var(--jn-space-4)); /* room for the other arrow: they share one cell */
+  display: grid; place-items: center; block-size: var(--jn-split-arrow); cursor: pointer;
+  color: var(--jn-color-quiet); background: var(--jn-color-paper); border-radius: var(--jn-radius-s);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; /* the separator around it still takes every drag */
+}
+.jn-split__step[data-step="1"] { inset-block: calc(2 * var(--jn-split-arrow) + var(--jn-space-4)) var(--jn-split-arrow); margin-block: calc(var(--jn-split-arrow) + var(--jn-space-4)) 0; }
+.jn-split__step::before {
+  content: ""; inline-size: .5rem; block-size: .5rem; rotate: -45deg; translate: 2px 0; /* 2px: a turned corner looks off to its tip */
+  border-block-start: var(--jn-size-border) solid currentColor; border-inline-start: var(--jn-size-border) solid currentColor;
+}
+.jn-split__step[data-step="1"]::before { rotate: 135deg; translate: -2px 0; }
+.jn-split__step:dir(rtl)::before { rotate: 45deg; translate: -2px 0; }
+.jn-split__step[data-step="1"]:dir(rtl)::before { rotate: -135deg; translate: 2px 0; }
+@media (hover: hover) { .jn-split__step:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); } }
+.jn-split__step:active { color: var(--jn-color-ink); background: var(--jn-color-soft); }
+/* At a limit the arrow that would go further fades, and does not answer. */
+.jn-split__separator[data-at="min"] > [data-step="-1"], .jn-split__separator[data-at="max"] > [data-step="1"] { color: var(--jn-color-quiet); background: var(--jn-color-paper); cursor: not-allowed; }
+.jn-split__separator[data-at="min"] > [data-step="-1"]::before, .jn-split__separator[data-at="max"] > [data-step="1"]::before { opacity: var(--jn-opacity-disabled); }
+@media (hover: hover) { .jn-split__separator:hover::before { background: var(--jn-color-ink); } }
+.jn-split__separator:active::before { background: var(--jn-color-ink); }
+.jn-split__separator:focus-visible { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: calc(var(--jn-focus-width) * -1); }
+@container (max-width: 40rem) {
+  .jn-split__pane { grid-column: 1 / -1; }
+  .jn-split__separator { display: none; }
+}
+@media (forced-colors: active) {
+  .jn-split__separator::before { background: CanvasText; }
+  .jn-split__separator[data-at="min"] > [data-step="-1"]::before, .jn-split__separator[data-at="max"] > [data-step="1"]::before { opacity: 1; border-color: GrayText; }
+}

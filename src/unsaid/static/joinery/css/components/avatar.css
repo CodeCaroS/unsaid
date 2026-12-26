@@ -1,0 +1,13 @@
+/* Avatar: a person's picture in a square with small corners (no circles or pills, as everywhere in joinery),
+   their initials underneath. A picture that is missing or fails shows the initials, on the soft surface in
+   ink. */
+.jn-avatar {
+  position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: middle; overflow: hidden;
+  inline-size: max(var(--jn-size-target), calc(var(--jn-text-m) * 2.25)); block-size: max(var(--jn-size-target), calc(var(--jn-text-m) * 2.25)); border-radius: var(--jn-radius-m); /* grows with the text: initials are never cut */
+  background: var(--jn-color-soft); color: var(--jn-color-ink);
+  font-size: var(--jn-text-m); font-weight: var(--jn-weight-bold); line-height: var(--jn-leading-tight); user-select: none;
+}
+.jn-avatar--s { inline-size: max(var(--jn-size-target-min), calc(var(--jn-text-s) * 1.7)); block-size: max(var(--jn-size-target-min), calc(var(--jn-text-s) * 1.7)); border-radius: var(--jn-radius-s); font-size: var(--jn-text-s); }
+.jn-avatar__initials { grid-area: 1 / 1; }
+.jn-avatar__img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.jn-avatar__img[hidden] { display: none; }

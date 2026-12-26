@@ -1,9 +1,52 @@
 /* Icons: inline SVG drawn with strokes, sized in em so they grow with the text beside them. The stroke
    matches that text: 1.5px next to regular, 2px next to bold and on the current item. */
-.jn-icon, .jn-rail__icon > svg, .jn-bar__icon > svg {
-  inline-size: var(--jn-icon-size); block-size: var(--jn-icon-size); flex: none;
+.jn-icon {
   fill: none; stroke: currentColor; stroke-width: var(--jn-icon-stroke);
-  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+  stroke-linecap: round; stroke-linejoin: round;
 }
-:is(strong, b, th, [aria-current], .jn-button--primary) > .jn-icon,
-.jn-rail__item[aria-current] .jn-rail__icon > svg, .jn-bar__item[aria-current] .jn-bar__icon > svg { stroke-width: var(--jn-icon-stroke-bold); }
+/* Every svg in an icon's place has the icon size, also one an app brings; only .jn-icon is drawn with strokes. */
+.jn-icon, :where(.jn-icon-slot, .jn-rail__icon, .jn-bar__icon) > svg { inline-size: var(--jn-icon-size); block-size: var(--jn-icon-size); flex: none; }
+.jn-icon--filled { fill: currentColor; stroke: none; }
+/* The stroke stays in px at every size and viewBox. vector-effect is not inherited: it goes on the shapes. */
+.jn-icon * { vector-effect: non-scaling-stroke; }
+:is(strong, b, th, [aria-current], .jn-button:not(.jn-button--quiet), .jn-disclosure__summary) > .jn-icon,
+:is([aria-current], .jn-button:not(.jn-button--quiet), .jn-disclosure__summary) :is(.jn-icon-slot, .jn-rail__icon, .jn-bar__icon) > .jn-icon { stroke-width: var(--jn-icon-stroke-bold); }
+
+/* Optical centering: a glyph whose weight sits to one side (play ▶, send, a forward arrow) looks off-center
+   when its box is centered. jn-icon--optical moves it an eighth of its size toward its open side. The
+   glyphs are not mirrored right to left, so neither is the move. Use it in icon-only buttons; beside a label
+   the gap already balances it. */
+.jn-icon--optical { translate: calc(var(--jn-icon-size) / 8) 0; }
+
+/* Icon slots: iconStart and iconEnd sit inside the label, so they follow its text. The space is a margin here
+   and not a gap of the parent, because the label is often plain text. */
+.jn-icon-slot {
+  display: inline-flex; align-items: center; vertical-align: -0.25em;
+  contain: layout; block-size: var(--jn-icon-size); /* no baseline of its own: an icon font or a character sits where an svg does */
+}
+.jn-icon-slot:empty { display: none; } /* a Vue slot that renders nothing */
+.jn-icon-slot--start { margin-inline-end: var(--jn-space-2); }
+.jn-icon-slot--end { margin-inline-start: var(--jn-space-2); }
+/* Where the text is small or the parent is already a row with a gap. */
+:is(.jn-chip, .jn-segmented__option, .jn-crumbs, .jn-rail__label, .jn-bar__label, .jn-tree--compact) .jn-icon-slot--start { margin-inline-end: var(--jn-space-1); }
+:is(.jn-chip, .jn-segmented__option, .jn-crumbs, .jn-rail__label, .jn-bar__label, .jn-tree--compact) .jn-icon-slot--end { margin-inline-start: var(--jn-space-1); }
+:is(.jn-button__label, .jn-disclosure__summary, .jn-tree__label) > .jn-icon-slot { margin-inline: 0; }
+
+/* Glyphs: the small marks components draw themselves (the cross that closes, the check of a chosen chip). Each is
+   a character in a custom property, so an icon font can take over all of them on :root or on any container:
+   css/icon-sets/font-awesome.css does it for Font Awesome. A chevron is drawn with two borders until
+   --jn-glyph-chevron has a character: then set its line to 0, its turn to 0deg and its mirror to -1. */
+:root {
+  --jn-glyph-close: "✕"; --jn-glyph-clear: "×"; --jn-glyph-check: "✓"; --jn-glyph-alert: "!";
+  --jn-glyph-minus: "−"; --jn-glyph-plus: "+"; --jn-glyph-separator: "/";
+  --jn-glyph-star: "★"; --jn-glyph-star-empty: "☆";
+  --jn-glyph-sort: "\2195\FE0E"; /* ↕ as text: without the variation selector iOS draws an emoji */
+  --jn-glyph-sort-up: "↑"; --jn-glyph-sort-down: "↓"; --jn-glyph-chevron: "";
+}
+.jn-glyph::before { font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-weight, inherit); }
+.jn-glyph--close::before { content: var(--jn-glyph-close) / ""; }
+.jn-glyph--clear::before { content: var(--jn-glyph-clear) / ""; }
+.jn-glyph--check::before { content: var(--jn-glyph-check) / ""; }
+.jn-glyph--alert::before { content: var(--jn-glyph-alert) / ""; }
+.jn-glyph--minus::before { content: var(--jn-glyph-minus) / ""; }
+.jn-glyph--plus::before { content: var(--jn-glyph-plus) / ""; }

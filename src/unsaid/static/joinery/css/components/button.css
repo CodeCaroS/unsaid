@@ -3,40 +3,59 @@
   position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: var(--jn-space-2);
   min-height: var(--jn-size-target); min-width: var(--jn-size-target);
-  padding: var(--jn-space-2) var(--jn-space-3);
+  padding: var(--jn-size-control-pad) var(--jn-space-3);
   font: inherit; font-weight: var(--jn-weight-bold);
-  border: 2px solid var(--jn-color-ink); border-radius: var(--jn-radius-m);
+  border: var(--jn-size-border) solid var(--jn-color-ink); border-radius: var(--jn-radius-m);
   background: var(--jn-color-ink); color: var(--jn-color-paper);
   cursor: pointer; text-decoration: none; overflow: hidden;
-  transition: filter var(--jn-motion-fast) var(--jn-motion-ease), scale var(--jn-motion-fast) var(--jn-motion-ease);
-  -webkit-tap-highlight-color: transparent;
+  transition: scale var(--jn-motion-fast) var(--jn-motion-ease);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-.jn-button:hover { filter: brightness(1.15); }
+/* Hover and pressed change the fill, not a filter: brightness() leaves black black and white white, so it
+   showed next to nothing. The primary button mixes its ink with the paper; the label stays above 4.5:1.
+   :where() keeps the specificity low, and disabled and busy buttons stay as they are. */
+@media (hover: hover) {
+  .jn-button:hover:where(:not(.jn-button--secondary, .jn-button--quiet, .jn-button--danger, [aria-disabled="true"], [aria-busy="true"])) {
+    background: color-mix(in srgb, var(--jn-color-ink) 86%, var(--jn-color-paper)); border-color: color-mix(in srgb, var(--jn-color-ink) 86%, var(--jn-color-paper));
+  }
+}
 .jn-button--secondary { background: var(--jn-color-paper); color: var(--jn-color-ink); }
-.jn-button--secondary:hover { filter: none; background: var(--jn-color-soft); }
+@media (hover: hover) { .jn-button--secondary:hover:where(:not([aria-disabled="true"], [aria-busy="true"])) { background: var(--jn-color-soft); } }
 .jn-button--quiet {
   border-color: transparent; background: transparent; color: inherit;
   font-weight: var(--jn-weight-regular); text-decoration: underline; text-underline-offset: 3px;
 }
-.jn-button--quiet:hover { filter: none; text-decoration-thickness: 2px; }
+@media (hover: hover) { .jn-button--quiet:hover:where(:not([aria-disabled="true"], [aria-busy="true"])) { text-decoration-thickness: 2px; } }
 .jn-button--danger { border-color: var(--jn-color-error); background: var(--jn-color-paper); color: var(--jn-color-error); }
-.jn-button--danger:hover { filter: none; background: var(--jn-color-soft); }
+@media (hover: hover) { .jn-button--danger:hover:where(:not([aria-disabled="true"], [aria-busy="true"])) { background: var(--jn-color-soft); } }
+/* Pressed without motion: a fill of its own, so reduced motion still shows the press (the scale below is extra). */
+.jn-button:active:where(:not(.jn-button--secondary, .jn-button--quiet, .jn-button--danger, [aria-disabled="true"], [aria-busy="true"])) {
+  background: color-mix(in srgb, var(--jn-color-ink) 72%, var(--jn-color-paper)); border-color: color-mix(in srgb, var(--jn-color-ink) 72%, var(--jn-color-paper));
+}
+.jn-button:is(.jn-button--secondary, .jn-button--danger):active:not([aria-disabled="true"], [aria-busy="true"]) { background: var(--jn-color-soft); }
+.jn-button--quiet:active:not([aria-disabled="true"], [aria-busy="true"]) { text-decoration-thickness: var(--jn-size-mark); }
 
-/* Small: for dense rows and cards. Still 24 px high (WCAG 2.5.8); keep a 24 px circle around it free of
-   other targets, so space small buttons apart. Never the main action of a screen. */
+/* Small: for dense rows and cards. 24 px high with a mouse (WCAG 2.5.8), 44 px on touch.
+   Never the main action of a screen. */
 .jn-button--small {
   min-height: var(--jn-size-target-min); min-width: var(--jn-size-target-min);
-  padding: 2px var(--jn-space-2); gap: var(--jn-space-1); font-size: var(--jn-text-s);
+  padding: calc(var(--jn-space-1) / 2) var(--jn-space-2); gap: var(--jn-space-1); font-size: var(--jn-text-s);
 }
+@media (pointer: coarse) { .jn-button--small { min-height: var(--jn-size-target); min-width: var(--jn-size-target); } }
 
 /* Disabled stays focusable (aria-disabled), so its reason can be read and announced. */
-.jn-button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; filter: none; }
+.jn-button[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); cursor: not-allowed; }
 
 /* Loading keeps the width: the label stays in place, invisible, and a line runs along the bottom. */
 .jn-button[aria-busy="true"] { cursor: progress; }
+/* The label holds the children: an icon and its text sit in one row with the button's gap, also in a narrow
+   button (#163). */
+.jn-button__label { display: inline-flex; align-items: center; gap: inherit; }
+/* A flex label is an atomic box that the button's underline does not reach: the quiet button passes it on. */
+.jn-button--quiet .jn-button__label { text-decoration: inherit; }
 .jn-button[aria-busy="true"] .jn-button__label { opacity: 0; } /* opacity, not visibility: the label stays the accessible name */
 .jn-button[aria-busy="true"]::after {
-  content: ""; position: absolute; left: 0; bottom: 0; height: var(--jn-size-line); width: 40%;
+  content: ""; position: absolute; inset-inline-start: 0; inset-block-end: 0; height: var(--jn-size-line); width: 40%;
   background: currentColor; animation: jn-button-run var(--jn-motion-slow) linear infinite alternate;
 }
 /* Press feedback: a pressed button gets slightly smaller. Not for quiet (text-like) buttons, disabled or busy ones. */
@@ -44,7 +63,9 @@
   .jn-button:active:not(.jn-button--quiet, [aria-disabled="true"], [aria-busy="true"]) { scale: var(--jn-motion-press); }
 }
 @keyframes jn-button-run { from { translate: 0; } to { translate: 150%; } }
+@keyframes jn-button-run-rtl { from { translate: 0; } to { translate: -150%; } }
+.jn-button[aria-busy="true"]:dir(rtl)::after { animation-name: jn-button-run-rtl; }
 @media (prefers-reduced-motion: reduce) {
   .jn-button { transition: none; }
-  .jn-button[aria-busy="true"]::after { animation: none; width: 100%; opacity: .5; }
+  .jn-button[aria-busy="true"]::after, .jn-button[aria-busy="true"]:dir(rtl)::after { animation: none; width: 100%; opacity: .5; }
 }

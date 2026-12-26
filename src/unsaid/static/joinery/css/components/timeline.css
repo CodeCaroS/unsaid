@@ -1,7 +1,7 @@
 /* Timeline lanes: parallel lanes on one time axis (e.g. what was said and what was only shown). Each event
    is a button placed by its start and length; overlapping events stack in rows. The lane name with its
    swatch is the legend, and the swatches differ in fill and edge, not only in color. */
-.jn-timeline { --jn-row-height: var(--jn-size-target-min); --jn-timeline-label: 6rem; display: grid; gap: var(--jn-space-2); }
+.jn-timeline { --jn-row-height: max(var(--jn-size-target-min), calc(var(--jn-text-s) * 1.7)); --jn-timeline-label: 6rem; display: grid; gap: var(--jn-space-2); container-type: inline-size; }
 .jn-timeline__lane { display: grid; grid-template-columns: var(--jn-timeline-label) minmax(0, 1fr); gap: var(--jn-space-3); align-items: start; }
 .jn-timeline__name { display: flex; overflow-wrap: anywhere; align-items: center; gap: var(--jn-space-2); margin: 0; min-height: var(--jn-row-height); font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); }
 .jn-timeline__swatch { flex: none; width: 1rem; height: 0.75rem; border: 1px solid var(--jn-color-ink); background: var(--jn-color-soft); }
@@ -17,12 +17,35 @@
 }
 .jn-timeline__block {
   display: block; width: 100%; height: var(--jn-row-height); padding: 0 var(--jn-space-1); overflow: hidden;
-  font: inherit; font-size: var(--jn-text-s); line-height: var(--jn-row-height); text-align: start; white-space: nowrap; text-overflow: ellipsis;
+  font: inherit; font-size: var(--jn-text-s); line-height: var(--jn-leading-tight); text-align: start; white-space: nowrap; text-overflow: ellipsis;
   color: var(--jn-color-ink); background: var(--jn-color-soft); border: 1px solid var(--jn-color-ink); border-radius: var(--jn-radius-s); cursor: pointer;
 }
 .jn-timeline__block--marker { color: var(--jn-color-marker-text); background: var(--jn-color-marker); border-style: dashed; }
-@media (hover: hover) { .jn-timeline__block:hover { border-width: 2px; } }
+@media (hover: hover) { .jn-timeline__block:hover { border-width: var(--jn-size-border); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-timeline__block { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-timeline__block:active { border-width: var(--jn-size-border); background: var(--jn-color-paper); }
+.jn-timeline__block--marker:active { background: var(--jn-color-marker); }
+/* A short block cuts its label; pointing at it, tapping it or focusing it widens it to the whole label, above its neighbors. */
+/* Only ever wider (never narrower than its own span), and never past the end of the track. */
+.jn-timeline__event:has(> .jn-timeline__block:focus) { z-index: 1; width: fit-content; min-width: max(var(--jn-size-target-min), calc(var(--jn-span, 0) * 100%)); }
+@media (hover: hover) { .jn-timeline__event:has(> .jn-timeline__block:hover) { z-index: 1; width: fit-content; min-width: max(var(--jn-size-target-min), calc(var(--jn-span, 0) * 100%)); } }
 .jn-timeline__axis { position: relative; height: 1.5rem; margin-inline-start: calc(var(--jn-timeline-label) + var(--jn-space-3)); font-size: var(--jn-text-s); color: var(--jn-color-quiet); font-variant-numeric: tabular-nums; }
 .jn-timeline__tick { position: absolute; inset-inline-start: calc(var(--jn-at, 0) * 100%); translate: -50% 0; white-space: nowrap; }
 .jn-timeline__tick:first-child { translate: 0 0; }
 .jn-timeline__tick:last-child:not(:first-child) { translate: -100% 0; }
+.jn-timeline__tick:dir(rtl) { translate: 50% 0; }
+.jn-timeline__tick:first-child:dir(rtl) { translate: 0 0; }
+.jn-timeline__tick:last-child:not(:first-child):dir(rtl) { translate: 100% 0; }
+
+/* Narrow: the axis keeps every second tick (0:00, 0:20, 0:40, 1:00), so the labels never run into each
+   other; every event still says its own time range. Narrower still, the lane name moves above its track,
+   so the track gets the full width. */
+@container (width < 40rem) {
+  .jn-timeline__tick:nth-child(even) { display: none; }
+}
+@container (width < 30rem) {
+  .jn-timeline__lane { grid-template-columns: minmax(0, 1fr); gap: var(--jn-space-1); }
+  .jn-timeline__name { min-height: 0; }
+  .jn-timeline__axis { margin-inline-start: 0; }
+}

@@ -1,0 +1,53 @@
+/* LineChart: the range on the side and the first and last label below the line, all aria-hidden text; the
+   values themselves are in the table behind "Show data". The line keeps its width however the box
+   stretches (vector-effect: non-scaling-stroke). Over the line lies the track (role=slider, chart.js
+   createLineChart): pointing, tapping or the arrow keys pick a point, which gets a guide line, a dot and a
+   tooltip above the plot, so the tooltip never covers the line. */
+.jn-chart--line { gap: var(--jn-space-3); }
+.jn-chart__plot {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; gap: 0 var(--jn-space-2);
+  font-size: var(--jn-text-s); color: var(--jn-color-quiet); font-variant-numeric: tabular-nums;
+}
+.jn-chart__top { grid-area: 1 / 1; text-align: end; }
+.jn-chart__bottom { grid-area: 3 / 1; text-align: end; }
+.jn-chart__svg { grid-area: 1 / 2 / 4 / 3; display: block; inline-size: 100%; block-size: 10rem; overflow: visible; border-block-end: 1px solid var(--jn-color-line); }
+/* The first and last label share the row below the line, each at most half of it, so long ones wrap. */
+.jn-chart__start, .jn-chart__end { grid-area: 4 / 2; max-inline-size: 50%; overflow-wrap: anywhere; }
+.jn-chart__start { justify-self: start; }
+.jn-chart__end { justify-self: end; text-align: end; }
+.jn-chart__line {
+  fill: none; stroke: var(--jn-color-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
+}
+/* Right to left: the first point is drawn on the start side, under the first label. */
+.jn-chart__svg:dir(rtl) { scale: -1 1; }
+/* The summary keeps the browser's open and closed marker (display: list-item) and reaches 44px with its line height. */
+.jn-chart__data > summary { inline-size: fit-content; line-height: var(--jn-size-target); cursor: pointer; }
+.jn-chart__table { border-collapse: collapse; font-size: var(--jn-text-s); font-variant-numeric: tabular-nums; }
+.jn-chart__table :is(th, td) { padding-block: var(--jn-space-1); padding-inline: 0 var(--jn-space-3); text-align: start; border-block-end: 1px solid var(--jn-color-line); }
+.jn-chart__table td { text-align: end; }
+/* The track covers the drawing; a sideways drag scrubs through the points, an upright one scrolls the page. */
+.jn-chart__track {
+  grid-area: 1 / 2 / 4 / 3; position: relative; z-index: 1; border-radius: var(--jn-radius-s); cursor: crosshair;
+  touch-action: pan-y; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+}
+.jn-chart__guide { stroke: var(--jn-color-quiet); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; visibility: hidden; }
+/* A line of length 0 with round caps is a dot; non-scaling-stroke keeps it round however the box stretches. */
+.jn-chart__dot { stroke: var(--jn-color-accent); stroke-width: 10; stroke-linecap: round; vector-effect: non-scaling-stroke; visibility: hidden; }
+.jn-chart__tip {
+  grid-area: 1 / 2 / 4 / 3; justify-self: start; align-self: start; z-index: 2;
+  margin-inline-start: calc(var(--jn-chart-x, 0) * 1%); translate: -50% calc(-100% - var(--jn-space-1));
+  padding: var(--jn-space-1) var(--jn-space-2); border-radius: var(--jn-radius-s);
+  background: var(--jn-color-ink); color: var(--jn-color-paper); white-space: nowrap; pointer-events: none; visibility: hidden;
+}
+/* Near an edge the tooltip lines up with it instead of hanging over it. */
+.jn-chart__tip[data-side="start"] { translate: 0 calc(-100% - var(--jn-space-1)); }
+.jn-chart__tip[data-side="end"] { translate: -100% calc(-100% - var(--jn-space-1)); }
+.jn-chart__tip:dir(rtl) { translate: 50% calc(-100% - var(--jn-space-1)); }
+.jn-chart__tip[data-side="start"]:dir(rtl) { translate: 0 calc(-100% - var(--jn-space-1)); }
+.jn-chart__tip[data-side="end"]:dir(rtl) { translate: 100% calc(-100% - var(--jn-space-1)); }
+.jn-chart__plot:has(> .jn-chart__track[data-active]) :is(.jn-chart__guide, .jn-chart__dot, .jn-chart__tip) { visibility: visible; }
+@media (forced-colors: active) {
+  .jn-chart__line, .jn-chart__dot { stroke: CanvasText; }
+  .jn-chart__guide { stroke: GrayText; }
+  .jn-chart__tip { forced-color-adjust: none; background: CanvasText; color: Canvas; }
+}

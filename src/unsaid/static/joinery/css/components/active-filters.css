@@ -2,11 +2,16 @@
    one "Clear filters". Removing a chip moves focus to the next remove button, never to the page start. */
 .jn-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-2); }
 .jn-chip.jn-chip--input { cursor: default; padding-inline-end: 0; }
-.jn-chip.jn-chip--input:hover { background: var(--jn-color-paper); }
+@media (hover: hover) { .jn-chip.jn-chip--input:hover { background: var(--jn-color-paper); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-chip--input, .jn-chip__remove { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-chip.jn-chip--input:active { background: var(--jn-color-paper); } /* input chips are not buttons: pressing the remove button must not press the chip */
 .jn-chip__remove {
-  display: inline-grid; place-items: center; min-width: var(--jn-size-target-min); min-height: calc(var(--jn-size-target-min) - 2px);
+  display: inline-grid; place-items: center; min-width: var(--jn-size-target-min); min-height: var(--jn-size-target-min); margin-block: -1px; /* a full 24 px target (WCAG 2.5.8) that keeps the chip's height */
   padding: 0; font: inherit; line-height: 1; color: inherit; background: transparent;
   border: 0; border-radius: var(--jn-radius-s); cursor: pointer;
 }
-.jn-chip__remove:hover { background: var(--jn-color-soft); }
+@media (pointer: coarse) { .jn-chip__remove { min-width: var(--jn-size-target); min-height: var(--jn-size-target); } }
+@media (hover: hover) { .jn-chip__remove:hover { background: var(--jn-color-soft); } }
+.jn-chip__remove:active { background: var(--jn-color-soft); }
 .jn-active-filters__clear { margin-inline-start: var(--jn-space-1); }

@@ -1,9 +1,10 @@
 /* Skip link: the first thing Tab reaches on a page. Hidden until focused, then it appears at the top
    start corner above everything, so keyboard users jump past the header to the main content. */
 .jn-skip {
-  position: fixed; inset-block-start: var(--jn-space-2); inset-inline-start: var(--jn-space-2); z-index: 100;
-  padding: var(--jn-space-2) var(--jn-space-3); font-weight: var(--jn-weight-bold);
+  position: fixed; inset-block-start: calc(var(--jn-space-2) + env(safe-area-inset-top, 0px)); inset-inline-start: calc(var(--jn-space-2) + env(safe-area-inset-left, 0px)); z-index: 100;
+  display: flex; align-items: center; min-height: var(--jn-size-target); padding: var(--jn-size-control-pad) var(--jn-space-3); font-weight: var(--jn-weight-bold);
   color: var(--jn-color-paper); background: var(--jn-color-ink); border-radius: var(--jn-radius-m);
-  text-decoration: none; translate: 0 calc(-100% - var(--jn-space-4));
+  text-decoration: none; translate: 0 calc(-100% - var(--jn-space-4) - env(safe-area-inset-top, 0px));
 }
+.jn-skip:dir(rtl) { inset-inline-start: calc(var(--jn-space-2) + env(safe-area-inset-right, 0px)); }
 .jn-skip:focus-visible, .jn-skip:focus { translate: none; outline-color: var(--jn-color-ink); }

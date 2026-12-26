@@ -1,0 +1,45 @@
+/* TreeView: nested items, each level indented by one step. Items with children have a chevron that turns
+   when they open (as Disclosure); leaves keep its space, so labels line up. The selected item has two
+   signals: the soft surface and a bar on its start edge (a logical border, so it follows right to left). The focus ring is drawn around the item's own
+   row, not around its open children. */
+.jn-tree, .jn-tree__group { margin: 0; padding: 0; list-style: none; }
+.jn-tree__group { padding-inline-start: var(--jn-space-4); }
+.jn-tree__group[hidden] { display: none; }
+/* The item itself takes focus, but its ring is drawn on its own row (below), not around its open children. */
+.jn-tree__item:focus-visible { outline: var(--jn-focus-width) solid transparent; }
+.jn-tree__label {
+  position: relative; display: flex; align-items: center; gap: max(var(--jn-space-2), .5em); min-block-size: var(--jn-size-target);
+  padding-inline: var(--jn-space-2); border-inline-start: var(--jn-size-mark) solid transparent; border-radius: var(--jn-radius-m); cursor: pointer; overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.jn-tree__item:focus-visible > .jn-tree__label { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: calc(var(--jn-focus-width) * -1); }
+@media (hover: hover) { .jn-tree__label:hover { background: var(--jn-color-soft); } }
+.jn-tree__label:active { background: var(--jn-color-soft); }
+/* Closed, the chevron points to where the text runs; open, it points down. Leaves keep the space. */
+.jn-tree__label::before { content: ""; inline-size: .5em; block-size: .5em; flex: none; }
+.jn-tree__item[aria-expanded] > .jn-tree__label::before {
+  content: var(--jn-glyph-chevron) / ""; display: grid; place-content: center; font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-weight, inherit); line-height: 1;
+  border: 0 solid currentColor; border-inline-end-width: var(--jn-glyph-chevron-line, var(--jn-size-border)); border-block-end-width: var(--jn-glyph-chevron-line, var(--jn-size-border));
+  rotate: var(--jn-glyph-chevron-turn, -45deg); transition: rotate var(--jn-motion-fast) var(--jn-motion-ease);
+}
+.jn-tree__item[aria-expanded="true"] > .jn-tree__label::before { rotate: calc(var(--jn-glyph-chevron-turn, -45deg) + 90deg); }
+.jn-tree__item[aria-expanded] > .jn-tree__label:dir(rtl)::before { rotate: calc(var(--jn-glyph-chevron-turn, -45deg) * -1); scale: var(--jn-glyph-chevron-mirror, 1) 1; }
+.jn-tree__item[aria-expanded="true"] > .jn-tree__label:dir(rtl)::before { rotate: calc(var(--jn-glyph-chevron-turn, -45deg) * -1 - 90deg); }
+.jn-tree__item[aria-selected="true"] > .jn-tree__label {
+  background: var(--jn-color-soft); border-inline-start-color: var(--jn-color-accent);
+}
+@media (prefers-reduced-motion: reduce) { .jn-tree__item[aria-expanded] > .jn-tree__label::before { transition: none; } }
+/* Forced colors: transparent borders and outlines would show, so the rows without the bar and the item's own
+   outline give them up; the selected row keeps its bar in Highlight. */
+@media (forced-colors: active) {
+  .jn-tree__label { border-inline-start-color: Canvas; }
+  .jn-tree__item:focus-visible { outline-color: Canvas; }
+  .jn-tree__item[aria-selected="true"] > .jn-tree__label { border-inline-start-color: Highlight; }
+}
+/* Compact (density="compact"): for file trees and sidebars where many items must fit.
+   With a mouse rows shrink to the minimum target (24px, WCAG 2.5.8), on touch they keep 44px; the step
+   per level gets smaller, the text one size down. The selected bar, the chevron and the keys stay the same. */
+.jn-tree--compact { font-size: var(--jn-text-s); }
+.jn-tree--compact .jn-tree__group { padding-inline-start: var(--jn-space-3); }
+.jn-tree--compact .jn-tree__label { min-block-size: var(--jn-size-target-min); padding-inline: var(--jn-space-1); border-radius: var(--jn-radius-s); }
+@media (pointer: coarse) { .jn-tree--compact .jn-tree__label { min-block-size: var(--jn-size-target); } }

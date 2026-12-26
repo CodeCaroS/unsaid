@@ -1,26 +1,29 @@
 /* Undo toast: a dark box low in the middle of the screen, in the thumb zone and above the safe area. The outer
    element is the live region and stays in place without any look; only the box appears and disappears. */
 .jn-toast {
-  position: fixed; inset: auto 0 calc(var(--jn-space-4) + env(safe-area-inset-bottom, 0px)); z-index: 10;
+  position: fixed; inset: auto 0 calc(var(--jn-bar-room, 0px) + var(--jn-space-4) + env(safe-area-inset-bottom, 0px)); z-index: 10; /* --jn-bar-room: a BottomBar's height, so the toast rises above it */
   display: flex; justify-content: center; padding-inline: var(--jn-space-3); pointer-events: none;
 }
 .jn-toast__box {
   display: flex; align-items: center; gap: var(--jn-space-3); max-width: 32rem;
-  padding: var(--jn-space-1) var(--jn-space-1) var(--jn-space-1) var(--jn-space-4);
+  padding: var(--jn-space-1); padding-inline-start: var(--jn-space-4);
   border-radius: var(--jn-radius-l); background: var(--jn-color-ink); color: var(--jn-color-paper);
-  box-shadow: 0 var(--jn-space-2) var(--jn-space-5) color-mix(in srgb, var(--jn-color-ink) 25%, transparent);
+  box-shadow: var(--jn-shadow-raised);
   pointer-events: auto;
   transition: opacity var(--jn-motion-fast) var(--jn-motion-ease), translate var(--jn-motion-slow) var(--jn-motion-ease);
 }
 @starting-style { .jn-toast__box { opacity: 0; translate: 0 var(--jn-space-3); } }
 .jn-toast__message { margin: 0; }
-.jn-toast__undo {
+.jn-toast__undo, .jn-toast__dismiss {
   min-height: var(--jn-size-target); padding: 0 var(--jn-space-3); flex: none;
   font: inherit; font-weight: var(--jn-weight-bold); color: inherit; background: transparent;
-  border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
+  border: 0; border-radius: max(0px, calc(var(--jn-radius-l) - var(--jn-space-1))); cursor: pointer; /* concentric: box radius minus its padding */
 }
-.jn-toast__undo:hover { background: color-mix(in srgb, var(--jn-color-paper) 16%, transparent); }
-.jn-toast__undo:focus-visible { outline-color: var(--jn-color-paper); outline-offset: calc(var(--jn-focus-width) * -1); }
+@media (hover: hover) { .jn-toast__undo:hover, .jn-toast__dismiss:hover { background: color-mix(in srgb, var(--jn-color-paper) 16%, transparent); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-toast__undo, .jn-toast__dismiss { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-toast__undo:active, .jn-toast__dismiss:active { background: color-mix(in srgb, var(--jn-color-paper) 28%, transparent); }
+.jn-toast__undo:focus-visible, .jn-toast__dismiss:focus-visible { outline-color: var(--jn-color-paper); outline-offset: calc(var(--jn-focus-width) * -1); }
 /* Reduced motion: fade only. */
 @media (prefers-reduced-motion: reduce) {
   .jn-toast__box { transition: opacity var(--jn-motion-fast) linear; }

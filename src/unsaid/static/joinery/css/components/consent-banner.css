@@ -8,6 +8,8 @@
 .jn-consent__title { margin: 0; font-size: var(--jn-text-l); line-height: var(--jn-leading-tight); }
 .jn-consent__text { margin: 0; }
 .jn-consent__link { color: inherit; }
+.jn-consent__link { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-consent__link:active { text-decoration-thickness: var(--jn-size-mark); }
 .jn-consent__purposes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--jn-space-3); }
 .jn-consent__actions { display: flex; flex-wrap: wrap; gap: var(--jn-space-2); }
 /* Equal weight: the two decisions share one width, so neither is the bigger target. */

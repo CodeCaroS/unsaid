@@ -1,0 +1,34 @@
+/* ScrollRow: a titled row of items that scrolls sideways and snaps to the start of an item. The next one
+   peeks in at the edge, which says there is more; two buttons and a count come with the script, only when
+   the items don't fit. The row scrolls in its own region, so the page never does (WCAG 1.4.10). */
+.jn-scroll-row { display: grid; gap: var(--jn-space-3); min-inline-size: 0; }
+.jn-scroll-row__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--jn-space-1) var(--jn-space-3); }
+.jn-scroll-row__title { margin: 0; font-size: var(--jn-text-l); line-height: var(--jn-leading-heading); overflow-wrap: anywhere; }
+.jn-scroll-row__controls { display: flex; align-items: center; gap: var(--jn-space-1); }
+.jn-scroll-row__controls[hidden] { display: none; }
+.jn-scroll-row__count { margin: 0; margin-inline-end: var(--jn-space-2); font-size: var(--jn-text-s); font-variant-numeric: tabular-nums; color: var(--jn-color-quiet); }
+.jn-scroll-row__step {
+  display: grid; place-items: center; flex: none; inline-size: var(--jn-size-target); block-size: var(--jn-size-target); padding: 0;
+  color: var(--jn-color-ink); background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+@media (hover: hover) { .jn-scroll-row__step:hover { background: var(--jn-color-soft); } }
+.jn-scroll-row__step:active { background: var(--jn-color-soft); }
+.jn-scroll-row__step[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); cursor: not-allowed; background: transparent; }
+/* The chevron of the Calendar: two borders, pointing back and ahead, mirrored in right to left. */
+.jn-scroll-row__chevron { display: block; inline-size: 0.625rem; block-size: 0.625rem; border-block-start: var(--jn-size-line) solid currentColor; border-inline-start: var(--jn-size-line) solid currentColor; transform: rotate(-45deg); }
+.jn-scroll-row__step[data-step="1"] .jn-scroll-row__chevron { transform: rotate(135deg); }
+.jn-scroll-row__step[data-step="-1"]:dir(rtl) .jn-scroll-row__chevron { transform: rotate(135deg); }
+.jn-scroll-row__step[data-step="1"]:dir(rtl) .jn-scroll-row__chevron { transform: rotate(-45deg); }
+/* The padding leaves room for the focus rings the scrolling region would cut; the margin takes it back. */
+.jn-scroll-row__track {
+  --jn-scroll-row-ring: calc(var(--jn-focus-width) + var(--jn-focus-offset));
+  container-type: inline-size; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
+  margin: calc(-1 * var(--jn-scroll-row-ring)); padding: var(--jn-scroll-row-ring); scroll-padding-inline: var(--jn-scroll-row-ring);
+}
+/* As wide as its items, so the track's padding also follows the last one and its focus ring is not cut. */
+.jn-scroll-row__list {
+  display: grid; grid-auto-flow: column; grid-auto-columns: min(85cqi, 18rem); inline-size: max-content; gap: var(--jn-space-4);
+  margin: 0; padding: 0; list-style: none;
+}
+.jn-scroll-row__list > li { min-inline-size: 0; scroll-snap-align: start; scroll-snap-stop: always; }

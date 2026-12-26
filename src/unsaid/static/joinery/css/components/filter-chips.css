@@ -7,15 +7,22 @@
 .jn-chips__list { display: flex; flex-wrap: wrap; gap: var(--jn-space-2); margin: 0; padding: 0; list-style: none; }
 .jn-chip {
   display: inline-flex; align-items: center; gap: var(--jn-space-1);
-  min-height: var(--jn-size-target-min); padding: 2px var(--jn-space-2);
+  min-height: var(--jn-size-target-min); padding: 2px var(--jn-space-2); /* 2px nudge: a wrapped label keeps air above and below */
   font: inherit; font-size: var(--jn-text-s); line-height: var(--jn-leading-tight);
   color: var(--jn-color-ink); background: var(--jn-color-paper);
   border: 1px solid var(--jn-color-quiet); border-radius: var(--jn-radius-s); cursor: pointer;
 }
-.jn-chip:hover { background: var(--jn-color-soft); }
+@media (pointer: coarse) { .jn-chip { min-height: var(--jn-size-target); } }
+@media (hover: hover) { .jn-chip:hover { background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-chip { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-chip:active { background: var(--jn-color-soft); }
 .jn-chip[aria-pressed="true"] { color: var(--jn-color-paper); background: var(--jn-color-ink); border-color: var(--jn-color-ink); }
-.jn-chip[aria-pressed="true"]::before { content: "✓" / ""; font-weight: var(--jn-weight-bold); }
+.jn-chip[aria-pressed="true"]::before { content: var(--jn-glyph-check) / ""; font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-weight, var(--jn-weight-bold)); }
 .jn-chip__label { overflow-wrap: anywhere; }
 .jn-chip__count { font-variant-numeric: tabular-nums; color: var(--jn-color-quiet); }
 .jn-chip[aria-pressed="true"] .jn-chip__count { color: inherit; }
+/* Pressing a chosen chip shows it on the soft surface, where it is heading. Not in forced colors, whose
+   own pressed colors stay. */
+@media (forced-colors: none) { .jn-chip[aria-pressed="true"]:active { color: var(--jn-color-ink); background: var(--jn-color-soft); } }
 .jn-chips__more { justify-self: start; }

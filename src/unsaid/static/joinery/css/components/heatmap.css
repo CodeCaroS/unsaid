@@ -1,0 +1,59 @@
+/* Heatmap: rows × columns of cells (a year of days, a week of hours, or free labels). A cell's level is a
+   dot that grows with it (nothing, a quarter, half, three quarters, full), so the level reads by size, not
+   only by color. Every cell is a 24px target; the grid scrolls sideways on a phone and prints whole. */
+.jn-heatmap { --jn-heatmap-cell: var(--jn-size-target-min); --jn-heatmap-ground: var(--jn-color-paper); display: grid; gap: var(--jn-space-2); min-inline-size: 0; }
+.jn-heatmap__scroll {
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-gutter: stable;
+  /* Room for the focus ring of the last row and column, which a scrolling box would cut; the margin gives the height back. */
+  padding-block-end: calc(var(--jn-focus-width) + var(--jn-focus-offset)); margin-block-end: calc((var(--jn-focus-width) + var(--jn-focus-offset)) * -1);
+  padding-inline-end: calc(var(--jn-focus-width) + var(--jn-focus-offset));
+  scroll-padding-inline: calc(var(--jn-focus-width) + var(--jn-focus-offset));
+}
+.jn-heatmap__grid { border-collapse: separate; border-spacing: var(--jn-size-border); /* the hairline between days, the same width as a border */ font-size: var(--jn-text-s); }
+.jn-heatmap__caption { padding-block-end: var(--jn-space-2); text-align: start; font-weight: var(--jn-weight-bold); font-size: var(--jn-text-m); }
+.jn-heatmap__column { padding: 0; text-align: start; font-weight: var(--jn-weight-regular); color: var(--jn-color-quiet); white-space: nowrap; }
+.jn-heatmap__row { padding: 0; padding-inline-end: var(--jn-space-1); text-align: start; white-space: nowrap; font-weight: var(--jn-weight-regular); color: var(--jn-color-quiet); }
+/* One label per column (hours, weekdays, months) sits over its cell; a month over several weeks starts at its first. */
+.jn-heatmap__column[colspan="1"] { text-align: center; }
+.jn-heatmap__corner, .jn-heatmap__slot { padding: 0; }
+/* Under a long column label the cell stays centered, as the label is. */
+.jn-heatmap__slot > .jn-heatmap__cell { margin-inline: auto; }
+/* When the grid scrolls sideways (a year on a phone), the caption and the row labels stay in view. The labels
+   cover the cells that pass under them with --jn-heatmap-ground: set it to the surface the heatmap sits on
+   (soft in a Card, raised in a Dialog). */
+.jn-heatmap__title { display: inline-block; position: sticky; inset-inline-start: 0; }
+.jn-heatmap__row, .jn-heatmap__corner { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--jn-heatmap-ground); }
+.jn-heatmap__cell {
+  display: grid; place-items: center; inline-size: var(--jn-heatmap-cell); block-size: var(--jn-heatmap-cell); padding: 0;
+  background: var(--jn-color-soft); border: 0; border-radius: var(--jn-radius-s);
+}
+button.jn-heatmap__cell { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* The current cell (today, this hour) and pointing get an inner ring; the focus ring (outside) wins while a day has keyboard focus. */
+.jn-heatmap__cell[aria-current]:not(:focus-visible) { outline: var(--jn-size-border) solid var(--jn-color-ink); outline-offset: calc(var(--jn-size-border) * -1); }
+@media (hover: hover) { button.jn-heatmap__cell:hover:not(:focus-visible) { outline: var(--jn-size-border) solid var(--jn-color-quiet); outline-offset: calc(var(--jn-size-border) * -1); } }
+button.jn-heatmap__cell:active { background: var(--jn-color-paper); }
+/* The dot: an outline ring at level 0, a filled dot from level 1, full size at the top level. */
+.jn-heatmap__dot { display: block; box-sizing: border-box; inline-size: 25%; aspect-ratio: 1; border-radius: var(--jn-radius-round); background: var(--jn-color-accent); }
+.jn-heatmap [data-level="0"] > .jn-heatmap__dot { inline-size: 25%; background: transparent; border: var(--jn-icon-stroke) solid var(--jn-color-quiet); }
+.jn-heatmap[data-steps="2"] [data-level="1"] > .jn-heatmap__dot,
+.jn-heatmap[data-steps="3"] [data-level="2"] > .jn-heatmap__dot,
+.jn-heatmap[data-steps="4"] [data-level="3"] > .jn-heatmap__dot,
+.jn-heatmap[data-steps="5"] [data-level="4"] > .jn-heatmap__dot { inline-size: 75%; }
+.jn-heatmap[data-steps="3"] [data-level="1"] > .jn-heatmap__dot,
+.jn-heatmap[data-steps="5"] [data-level="2"] > .jn-heatmap__dot { inline-size: 50%; }
+.jn-heatmap[data-steps="4"] [data-level="1"] > .jn-heatmap__dot,
+.jn-heatmap[data-steps="5"] [data-level="1"] > .jn-heatmap__dot { inline-size: 37.5%; }
+.jn-heatmap[data-steps="4"] [data-level="2"] > .jn-heatmap__dot,
+.jn-heatmap[data-steps="5"] [data-level="3"] > .jn-heatmap__dot { inline-size: 62.5%; }
+.jn-heatmap__legend { display: flex; flex-wrap: wrap; gap: var(--jn-space-1) var(--jn-space-3); margin: 0; padding: 0; list-style: none; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+.jn-heatmap__key { display: inline-flex; align-items: center; gap: var(--jn-space-1); }
+.jn-heatmap__swatch { display: grid; place-items: center; inline-size: var(--jn-heatmap-cell); block-size: var(--jn-heatmap-cell); background: var(--jn-color-soft); border-radius: var(--jn-radius-s); }
+/* Forced colors replace backgrounds: the dot keeps the system text color. */
+@media (forced-colors: active) {
+  .jn-heatmap__dot { forced-color-adjust: none; background: CanvasText; }
+  .jn-heatmap [data-level="0"] > .jn-heatmap__dot { background: Canvas; border-color: CanvasText; }
+}
+@media print {
+  .jn-heatmap__scroll { overflow: visible; }
+  .jn-heatmap__dot { print-color-adjust: exact; }
+}

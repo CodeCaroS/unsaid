@@ -1,0 +1,45 @@
+/* Code block: shown code with its name and a copy button in a bar on top, as one box. The bar keeps
+   the button at the end of the line, so the code below always gets the full width and nothing beside
+   it changes its height. The code scrolls sideways inside the box (or wraps with --wrap) and can be
+   focused, so keyboards can scroll it. */
+.jn-code {
+  min-width: 0;
+  border: 1px solid var(--jn-color-line); border-radius: var(--jn-radius-m);
+  background: var(--jn-color-soft);
+}
+.jn-code__bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--jn-space-2);
+  min-height: var(--jn-size-target);
+  padding-block: var(--jn-space-1); padding-inline: var(--jn-space-3) var(--jn-space-2);
+  border-bottom: 1px solid var(--jn-color-line);
+  border-radius: max(0px, calc(var(--jn-radius-m) - 1px)) max(0px, calc(var(--jn-radius-m) - 1px)) 0 0;
+  background: var(--jn-color-paper);
+}
+.jn-code__label { margin: 0; font-size: var(--jn-text-s); font-weight: var(--jn-weight-heavy); }
+/* The status ("Copied") appears before the button, so the button never moves. */
+.jn-code__bar .jn-copy { flex-direction: row-reverse; margin-inline-start: auto; }
+.jn-code__body {
+  margin: 0; padding: var(--jn-space-3); overflow: auto;
+  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: var(--jn-text-s);
+  line-height: var(--jn-leading-body); white-space: pre; tab-size: 2;
+}
+.jn-code__body code { font: inherit; }
+/* The ring sits inside the box, so the box's edge never cuts it off. */
+.jn-code .jn-code__body:focus-visible { outline-offset: calc(-1 * var(--jn-focus-width)); }
+.jn-code--wrap .jn-code__body { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Lines: every line is a span, so line numbers can count them. The numbers are generated content with
+   empty alternative text: not selected, not copied and not read. */
+.jn-code--numbered .jn-code__body { counter-reset: jn-line; }
+.jn-code--numbered .jn-code__line::before {
+  counter-increment: jn-line; content: counter(jn-line) / "";
+  display: inline-block; min-width: 2ch; margin-inline-end: var(--jn-space-3);
+  text-align: end; color: var(--jn-color-quiet); user-select: none;
+}
+
+/* Highlighting: three code colors from the theme (each 4.5:1 on soft and paper) and quiet comments.
+   Color is a reading aid here, never the only carrier of meaning. */
+.jn-code__keyword, .jn-code__tag, .jn-code__meta { color: var(--jn-color-code-keyword); }
+.jn-code__string { color: var(--jn-color-code-string); }
+.jn-code__literal, .jn-code__attr, .jn-code__variable { color: var(--jn-color-code-literal); }
+.jn-code__comment { color: var(--jn-color-quiet); }

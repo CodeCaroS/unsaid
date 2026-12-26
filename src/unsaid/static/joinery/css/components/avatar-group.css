@@ -1,0 +1,7 @@
+/* Avatar group: avatars in a row with a small gap (no overlapping stack), ending in a "+n" of the same size
+   that reads as a count, not as a person: paper with a line edge, quiet text. */
+.jn-avatars { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-space-1); }
+/* The count grows sideways rather than being clipped ("+12" stays readable at size s). */
+.jn-avatars__more { inline-size: auto; min-inline-size: max(var(--jn-size-target), calc(var(--jn-text-m) * 2.25)); padding-inline: var(--jn-space-1); overflow: visible; }
+.jn-avatars__more[class~="jn-avatar--s"] { min-inline-size: var(--jn-size-target-min); }
+.jn-avatars__more { background: var(--jn-color-paper); color: var(--jn-color-quiet); outline: 1px solid var(--jn-color-line); outline-offset: -1px; }

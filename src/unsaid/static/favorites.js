@@ -17,7 +17,7 @@ function say(t, kind = "ok") {
   m.replaceChildren();
   if (t) {
     const p = el("p", undefined, "jn-message jn-message--" + kind);
-    const icon = el("span", kind === "ok" ? "✓" : "!", "jn-message__icon"); icon.setAttribute("aria-hidden", "true");
+    const icon = el("span", undefined, "jn-message__icon jn-glyph jn-glyph--" + (kind === "ok" ? "check" : "alert")); icon.setAttribute("aria-hidden", "true");
     p.append(icon, el("span", t, "jn-message__text"));
     m.append(p);
   }

@@ -6,19 +6,34 @@
   background: var(--jn-color-paper);
   color: var(--jn-color-ink);
 }
+/* The scrollbar's room is always kept, so the page does not jump sideways when it grows long enough to scroll
+   (classic scrollbars; overlay scrollbars take no room). Set on the root only when joinery owns the page. */
+:root:has(> body.jn-root) { scrollbar-gutter: stable; }
 .jn-root *, .jn-root *::before, .jn-root *::after { box-sizing: border-box; }
-.jn-root [hidden] { display: none !important; }
+.jn-root [hidden]:not([hidden="until-found"]) { display: none !important; } /* until-found stays findable */
 .jn-root :focus-visible { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: var(--jn-focus-offset); }
-/* Headings balance their lines; paragraphs avoid a lone last word. */
-.jn-root :is(h1, h2, h3, h4) { text-wrap: balance; }
+/* Headings balance their lines; paragraphs avoid a lone last word. The larger the text, the smaller its line
+   height: headings take 1.25 instead of the body's 1.55, so a two-line heading in running text holds together.
+   :where() keeps it at zero specificity, so a component's own title line height wins. */
+.jn-root :is(h1, h2, h3, h4, h5, h6) { text-wrap: balance; }
+:where(.jn-root) :where(h1, h2, h3, h4, h5, h6) { line-height: var(--jn-leading-heading); }
+/* The browser draws h5 and h6 smaller than any step of the scale (13 and 11 px): they keep the body size. */
+:where(.jn-root) :where(h5, h6) { font-size: var(--jn-text-m); }
 .jn-root p { text-wrap: pretty; }
-.jn-root a { color: inherit; text-decoration-color: var(--jn-color-quiet); text-underline-offset: 3px; }
+.jn-root :where(a) { color: inherit; text-decoration-color: var(--jn-color-quiet); text-underline-offset: 3px; }
 
-/* Running text: about 65 characters per line, under the 80 of WCAG 1.4.8. */
-.jn-prose { max-inline-size: 65ch; line-height: var(--jn-leading-body); }
+/* Running text: 60ch is about 70 to 78 characters of English (ch is the width of "0", wider than the average
+   letter), under the 80 of WCAG 1.4.8. */
+.jn-prose { max-inline-size: 60ch; line-height: var(--jn-leading-body); }
 
 /* Text only for screen readers. */
 .jn-sr {
-  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; /* 1px: the box stays in the accessibility tree */
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+
+/* A paragraph that starts with a quotation mark: the mark hangs outside the edge and the letters line up.
+   Safari hangs it itself; elsewhere the first line moves by about the width of a double quotation mark. What
+   sits in the paragraph (a tag, a button) doesn't inherit the indent. */
+.jn-quote { hanging-punctuation: first; }
+@supports not (hanging-punctuation: first) { .jn-quote { text-indent: -.4em; } .jn-quote > * { text-indent: 0; } }

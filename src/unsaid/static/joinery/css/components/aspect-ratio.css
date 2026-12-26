@@ -1,0 +1,11 @@
+/* AspectRatio: a box that keeps its ratio while its width changes, so the page does not jump when a picture
+   loads. The ratio is a class (no style attribute, so a strict CSP holds); the picture or video inside
+   fills it and is cropped, never stretched (object-fit: cover). */
+.jn-ratio { display: block; overflow: hidden; border-radius: var(--jn-radius-m); background: var(--jn-color-soft); }
+.jn-ratio--1-1 { aspect-ratio: 1 / 1; }
+.jn-ratio--4-3 { aspect-ratio: 4 / 3; }
+.jn-ratio--3-2 { aspect-ratio: 3 / 2; }
+.jn-ratio--16-9 { aspect-ratio: 16 / 9; }
+.jn-ratio--3-4 { aspect-ratio: 3 / 4; }
+.jn-ratio--9-16 { aspect-ratio: 9 / 16; }
+.jn-ratio > :is(img, video, iframe, picture, svg) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border: 0; }

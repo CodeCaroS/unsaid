@@ -2,3 +2,37 @@
    cannot read custom properties, so the window sizes are written here and in the Layout foundation. */
 @media (width >= 600px) { .jn-compact-only { display: none !important; } }
 @media (width < 600px) { .jn-wide-only { display: none !important; } }
+
+/* Layout primitives (#117): stack, cluster, grid and container. Their gaps come only from the space scale,
+   so apps need no ad-hoc flex or grid CSS. The default gap is --jn-space-3; .jn-gap-1 to .jn-gap-6 pick
+   another step. They carry no look of their own. */
+/* Gap and grid minimum do not inherit: a primitive nested in .jn-gap-6 or .jn-grid--l keeps its own default. */
+@property --jn-gap { syntax: "*"; inherits: false; }
+@property --jn-grid-min { syntax: "*"; inherits: false; }
+.jn-stack { display: flex; flex-direction: column; gap: var(--jn-gap, var(--jn-space-3)); }
+.jn-stack > :where(:not(dialog, [popover])) { margin-block: 0; } /* the browser centers those with their auto margins */
+/* As a list (<ul class="jn-grid" role="list">) the primitives drop the bullets and the indent. */
+:where(ul, ol):where(.jn-stack, .jn-cluster, .jn-grid) { list-style: none; margin: 0; padding: 0; }
+.jn-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jn-gap, var(--jn-space-2)); }
+/* Auto-fit grid: as many columns as fit, each at least the minimum (or the full width on a narrower screen). */
+.jn-grid {
+  display: grid; gap: var(--jn-gap, var(--jn-space-3));
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--jn-grid-min, 16rem), 100%), 1fr));
+}
+.jn-grid--s { --jn-grid-min: 10rem; }
+.jn-grid--l { --jn-grid-min: 22rem; }
+/* Container: centered, at most a comfortable page width, with side padding from the scale. The widths are
+   layout measures in rem, not spacing, so they follow the reader's font size. */
+.jn-container {
+  box-sizing: border-box; inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; padding-inline: var(--jn-space-3);
+  --jn-bar-edge: 0px; /* an AppBar inside needs no distance of its own */
+}
+.jn-container--narrow { max-inline-size: 42rem; }
+/* The page's main content keeps its distance from the bar above and the end of the page. */
+:where(main).jn-container { padding-block: var(--jn-space-5); } /* as weak as one class, so an app's own class wins */
+.jn-gap-1 { --jn-gap: var(--jn-space-1); }
+.jn-gap-2 { --jn-gap: var(--jn-space-2); }
+.jn-gap-3 { --jn-gap: var(--jn-space-3); }
+.jn-gap-4 { --jn-gap: var(--jn-space-4); }
+.jn-gap-5 { --jn-gap: var(--jn-space-5); }
+.jn-gap-6 { --jn-gap: var(--jn-space-6); }

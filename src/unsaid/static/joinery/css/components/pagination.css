@@ -7,9 +7,12 @@
   font: inherit; font-variant-numeric: tabular-nums; color: inherit; text-decoration: none;
   background: transparent; border: 0; border-radius: var(--jn-radius-m); cursor: pointer;
 }
-.jn-pagination__link:hover { background: var(--jn-color-soft); }
+@media (hover: hover) { .jn-pagination__link:hover { background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-pagination__link { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-pagination__link:active { background: var(--jn-color-soft); }
 .jn-pagination__link[aria-current="page"] {
   font-weight: var(--jn-weight-bold); box-shadow: inset 0 calc(var(--jn-size-line) * -1) var(--jn-color-accent);
 }
-.jn-pagination__link[aria-disabled="true"] { opacity: .45; cursor: not-allowed; background: transparent; }
+.jn-pagination__link[aria-disabled="true"] { opacity: var(--jn-opacity-disabled); cursor: not-allowed; background: transparent; }
 .jn-pagination__gap { min-width: var(--jn-size-target); text-align: center; color: var(--jn-color-quiet); }

@@ -1,0 +1,8 @@
+/* Autocomplete: a Combobox in free-text mode (data-free). Its list only suggests, so when nothing matches
+   (and nothing is loading) the list stays out of the way instead of saying "No suggestions" under the text
+   the person is happily typing; the status line still says it to screen readers. */
+.jn-autocomplete .jn-combobox__popup:not(:has(.jn-combobox__option:not([hidden]), .jn-combobox__list[aria-busy="true"])) { display: none; }
+/* What was typed is quieter in each suggestion, so the part it adds stands out (painted by combobox.js with
+   the CSS Custom Highlight API: the text and what screen readers read stay as they are). */
+.jn-autocomplete .jn-combobox__list ::highlight(jn-typed) { color: var(--jn-color-quiet); }
+@media (forced-colors: active) { .jn-autocomplete .jn-combobox__list ::highlight(jn-typed) { color: GrayText; } }

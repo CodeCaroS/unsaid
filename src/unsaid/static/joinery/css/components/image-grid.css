@@ -1,0 +1,8 @@
+/* ImageGrid: even rows of pictures cropped to one ratio, as many columns as fit at about 10rem, with the
+   caption under each picture in small quiet text. */
+.jn-image-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: var(--jn-space-3);
+  margin: 0; padding: 0; list-style: none;
+}
+.jn-image-grid__item { display: grid; gap: var(--jn-space-1); margin: 0; }
+.jn-image-grid__caption { font-size: var(--jn-text-s); color: var(--jn-color-quiet); overflow-wrap: anywhere; }

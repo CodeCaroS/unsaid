@@ -7,9 +7,13 @@
   text-align: center; cursor: pointer;
   transition: border-color var(--jn-motion-fast) var(--jn-motion-ease), background-color var(--jn-motion-fast) var(--jn-motion-ease);
 }
-.jn-upload__zone:hover { border-color: var(--jn-color-ink); }
+@media (hover: hover) { .jn-upload__zone:hover { border-color: var(--jn-color-ink); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-upload__zone { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-upload__zone:active { border-color: var(--jn-color-ink); background: var(--jn-color-soft); }
 .jn-upload__zone:has(:focus-visible) { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: var(--jn-focus-offset); }
 .jn-upload__zone[data-dragging] { border-style: solid; border-color: var(--jn-color-accent); background: var(--jn-color-soft); }
+/* Visually hidden like .jn-sr (1px box, so it stays focusable and in the accessibility tree). */
 .jn-upload__input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .jn-upload__label { font-weight: var(--jn-weight-bold); text-decoration: underline; text-underline-offset: 3px; }
 .jn-upload__hint { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
@@ -18,9 +22,18 @@
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--jn-space-1) var(--jn-space-3);
   padding: var(--jn-space-2) 0; border-bottom: 1px solid var(--jn-color-line);
 }
-.jn-upload__name { font-weight: var(--jn-weight-bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jn-upload__name { font-weight: var(--jn-weight-bold); min-width: 0; overflow-wrap: anywhere; } /* long names wrap instead of being cut */
 .jn-upload__meta { font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
 .jn-upload__file > [role="progressbar"] { grid-column: 1 / -1; }
 .jn-upload__error { grid-column: 1 / -1; margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-error); }
-.jn-upload__actions { grid-column: 1 / -1; display: flex; gap: var(--jn-space-2); }
+.jn-upload__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--jn-space-2); }
+/* A failed file: the reason and Retry share one row, Retry at the end under the status tag. The quiet
+   buttons keep their 44px target but drop their side padding and give back their height, so the row stays as compact as the others
+   and the words line up with the edges. */
+.jn-upload__error + .jn-upload__actions { grid-column: 2; justify-self: end; }
+.jn-upload__actions > * {
+  margin-block: calc((var(--jn-size-target) - var(--jn-text-s) * var(--jn-leading-body)) / -2);
+  padding-inline: 0;
+}
+.jn-upload__error:has(+ .jn-upload__actions) { grid-column: 1; }
 @media (prefers-reduced-motion: reduce) { .jn-upload__zone { transition: none; } }

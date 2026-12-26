@@ -2,23 +2,27 @@
 .jn-disclosure { border-top: 1px solid var(--jn-color-line); }
 .jn-disclosure:last-of-type { border-bottom: 1px solid var(--jn-color-line); }
 .jn-disclosure__summary {
-  display: flex; align-items: center; gap: var(--jn-space-2); min-height: var(--jn-size-target);
-  padding: var(--jn-space-2) 0; font-weight: var(--jn-weight-bold); cursor: pointer; list-style: none;
+  display: flex; align-items: center; gap: max(var(--jn-space-2), .5em); min-height: var(--jn-size-target);
+  padding: var(--jn-size-control-pad) 0; font-weight: var(--jn-weight-bold); cursor: pointer; list-style: none;
 }
 .jn-disclosure__summary::-webkit-details-marker { display: none; }
+/* Closed, the chevron points to where the text runs: right, or left in right-to-left. */
 .jn-disclosure__summary::before {
-  content: ""; width: .5em; height: .5em; flex: none;
-  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
-  rotate: -45deg; transition: rotate var(--jn-motion-fast) var(--jn-motion-ease);
+  content: var(--jn-glyph-chevron) / ""; display: grid; place-content: center; font-family: var(--jn-glyph-font, inherit); font-weight: var(--jn-glyph-weight, inherit); line-height: 1;
+  width: .5em; height: .5em; flex: none;
+  border: 0 solid currentColor; border-inline-end-width: var(--jn-glyph-chevron-line, var(--jn-size-border)); border-block-end-width: var(--jn-glyph-chevron-line, var(--jn-size-border));
+  rotate: var(--jn-glyph-chevron-turn, -45deg); transition: rotate var(--jn-motion-fast) var(--jn-motion-ease);
 }
-.jn-disclosure[open] > .jn-disclosure__summary::before { rotate: 45deg; }
-.jn-disclosure__body { padding: 0 0 var(--jn-space-3) calc(.5em + var(--jn-space-2)); }
+.jn-disclosure[open] > .jn-disclosure__summary::before { rotate: calc(var(--jn-glyph-chevron-turn, -45deg) + 90deg); }
+.jn-disclosure__summary:dir(rtl)::before { rotate: calc(var(--jn-glyph-chevron-turn, -45deg) * -1); scale: var(--jn-glyph-chevron-mirror, 1) 1; }
+.jn-disclosure[open] > .jn-disclosure__summary:dir(rtl)::before { rotate: calc(var(--jn-glyph-chevron-turn, -45deg) * -1 - 90deg); }
+.jn-disclosure__body { padding: 0 0 var(--jn-space-3); padding-inline-start: calc(.5em + max(var(--jn-space-2), .5em)); }
 @media (prefers-reduced-motion: reduce) { .jn-disclosure__summary::before { transition: none; } }
 /* Smooth height: the content grows from 0 to auto where the browser can interpolate to auto; elsewhere it opens at once. */
 @supports (interpolate-size: allow-keywords) {
   .jn-disclosure { interpolate-size: allow-keywords; }
   .jn-disclosure::details-content {
-    block-size: 0; overflow: hidden;
+    block-size: 0; overflow: clip; overflow-clip-margin: calc(var(--jn-focus-width) + var(--jn-focus-offset)); /* a focus ring at the edge is not cut */
     transition: block-size var(--jn-motion-fast) var(--jn-motion-ease), content-visibility var(--jn-motion-fast) allow-discrete;
   }
   .jn-disclosure[open]::details-content { block-size: auto; }

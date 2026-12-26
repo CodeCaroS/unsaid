@@ -10,9 +10,11 @@ export function toggleValue(options, values = [], value) {
 }
 
 // Which options are folded away: past the first `visible`, unless expanded or chosen (a chosen chip
-// never hides). Returns how many are hidden and a test per index.
-export function folded(options, values = [], visible = Infinity, expanded = false) {
+// never hides). `keep` is the chip just pressed: un-pressing it doesn't fold it away under the focus;
+// it folds at the next Show more / Show fewer. Returns how many are hidden and a test per index.
+export function folded(options, values = [], visible = Infinity, expanded = false, keep) {
   const chosen = new Set(values);
+  if (keep !== undefined && keep !== null) chosen.add(keep);
   const hidden = options.map((o, i) => !expanded && i >= visible && !chosen.has(o.value));
   return { hidden, count: hidden.filter(Boolean).length, foldable: options.length > visible };
 }
@@ -23,6 +25,14 @@ export function refocusAfterRemove(root, index) {
   if (!root?.isConnected) return;
   const buttons = [...root.querySelectorAll(".jn-chip__remove")];
   (buttons[index] ?? buttons[index - 1] ?? root.querySelector(".jn-active-filters__clear"))?.focus();
+}
+
+// When the last filter goes (removed, or Clear) the group goes with the focused button. If focus fell
+// to the page's start, it goes to the element with the id emptyFocus (the search field or the results
+// heading, say). Call it when the list has just become empty.
+export function focusWhenEmpty(emptyFocus) {
+  const active = document.activeElement;
+  if (emptyFocus && (!active || active === document.body)) document.getElementById(emptyFocus)?.focus();
 }
 
 // A sticky bar tells the page its height, so focused fields scroll into view below it (WCAG 2.4.11).

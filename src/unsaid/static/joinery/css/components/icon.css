@@ -1,0 +1,3 @@
+/* Icon: the recommended icons from Icon sit on the text line beside words; size, stroke and the bold
+   variant come from icons.css, which also styles icons an app brings itself. */
+.jn-icon { display: inline-block; vertical-align: middle; overflow: visible; }

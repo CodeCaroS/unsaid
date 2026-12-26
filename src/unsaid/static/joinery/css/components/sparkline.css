@@ -1,0 +1,8 @@
+/* Sparkline: a word-sized line in running text, 4em wide and a line high, in the accent. */
+.jn-sparkline { display: inline-block; vertical-align: middle; }
+.jn-sparkline__svg { display: block; inline-size: 4em; block-size: 1.25em; overflow: visible; }
+.jn-sparkline__line {
+  fill: none; stroke: var(--jn-color-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
+}
+.jn-sparkline__svg:dir(rtl) { scale: -1 1; }
+@media (forced-colors: active) { .jn-sparkline__line { stroke: CanvasText; } }

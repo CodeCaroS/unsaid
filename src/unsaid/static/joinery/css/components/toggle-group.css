@@ -1,0 +1,26 @@
+/* ToggleGroup: a toolbar of toggle buttons, each on or off. The buttons sit close in one row, pressed ones
+   filled with the accent and underlined on the inside (two signals, not color alone; bold would change the
+   width and push the neighbors); vertical separators split the groups.
+   The row wraps on narrow screens instead of scrolling sideways (WCAG 1.4.10). */
+.jn-toggle-group { display: inline-flex; flex-wrap: wrap; align-items: stretch; gap: var(--jn-space-1); max-width: 100%; }
+.jn-toggle-group__item {
+  min-height: var(--jn-size-target); min-width: var(--jn-size-target); padding: 0 var(--jn-space-3);
+  font: inherit; font-size: var(--jn-text-s); color: var(--jn-color-ink); cursor: pointer;
+  background: var(--jn-color-paper); border: 1px solid var(--jn-color-line); border-radius: var(--jn-radius-m);
+  transition: scale var(--jn-motion-fast) var(--jn-motion-ease);
+}
+@media (hover: hover) { .jn-toggle-group__item:hover:not([aria-pressed="true"]) { background: var(--jn-color-soft); } }
+.jn-toggle-group__item[aria-pressed="true"] {
+  background: var(--jn-color-accent); border-color: var(--jn-color-accent); color: var(--jn-color-on-accent);
+  box-shadow: inset 0 calc(var(--jn-size-line) * -1) var(--jn-color-on-accent);
+}
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-toggle-group__item { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-toggle-group__item:active:not([aria-pressed="true"]) { background: var(--jn-color-soft); }
+/* A pressed item answers a press too, also without motion: soft fill, the underline in the accent. Not in
+   forced colors, whose own pressed colors stay. */
+@media (forced-colors: none) {
+  .jn-toggle-group__item[aria-pressed="true"]:active { color: var(--jn-color-ink); background: var(--jn-color-soft); box-shadow: inset 0 calc(var(--jn-size-line) * -1) var(--jn-color-accent); }
+}
+@media (prefers-reduced-motion: no-preference) { .jn-toggle-group__item:active { scale: var(--jn-motion-press); } }
+@media (prefers-reduced-motion: reduce) { .jn-toggle-group__item { transition: none; } }

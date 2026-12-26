@@ -1,0 +1,4 @@
+/* Accordion: Disclosures stacked with one shared line between them; the group draws the outer lines, so
+   two never double up. */
+.jn-accordion { border-block-end: var(--jn-size-border) solid var(--jn-color-line); }
+.jn-accordion > .jn-disclosure:last-of-type { border-block-end: 0; }

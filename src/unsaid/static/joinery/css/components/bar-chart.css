@@ -1,0 +1,13 @@
+/* BarChart: labels, bars and values line up in three columns; subgrid keeps each row a list item. Bars run
+   from zero to the value as a share of max, drawn as SVG widths (no style attributes). */
+.jn-chart__bars {
+  display: grid; grid-template-columns: minmax(0, max-content) minmax(4rem, 1fr) max-content; gap: var(--jn-space-1) var(--jn-space-2);
+  align-items: center; margin: 0; padding: 0; list-style: none;
+}
+.jn-chart__row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.jn-chart__label { overflow-wrap: anywhere; }
+.jn-chart__bar { display: block; inline-size: 100%; block-size: var(--jn-space-3); fill: var(--jn-color-accent); }
+.jn-chart__value { font-variant-numeric: tabular-nums; text-align: end; }
+/* Right to left: the bar grows from the start side, next to its label. */
+.jn-chart__bar:dir(rtl) { scale: -1 1; }
+@media (forced-colors: active) { .jn-chart__bar { fill: CanvasText; } }

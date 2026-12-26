@@ -1,0 +1,16 @@
+/* Activity indicator: a glyph as big as the text (1.25em like icons), its shape names the state and its
+   color repeats it. Running pulses its dots; under reduced motion it is a still frame. */
+.jn-activity { display: inline-flex; align-items: center; gap: var(--jn-space-1); color: var(--jn-color-quiet); vertical-align: middle; }
+.jn-activity__glyph {
+  inline-size: var(--jn-icon-size); block-size: var(--jn-icon-size); flex: none;
+  fill: none; stroke: currentColor; stroke-width: var(--jn-icon-stroke-bold); stroke-linecap: round; stroke-linejoin: round;
+}
+.jn-activity__label { font-size: var(--jn-text-s); }
+.jn-activity--running { color: var(--jn-color-ink); }
+.jn-activity--running .jn-activity__glyph { fill: currentColor; stroke: none; }
+.jn-activity--ok { color: var(--jn-color-ok); }
+.jn-activity--failed { color: var(--jn-color-error); }
+@media (prefers-reduced-motion: no-preference) {
+  .jn-activity--running .jn-activity__glyph { animation: jn-activity-pulse var(--jn-motion-loop) ease-in-out infinite; }
+}
+@keyframes jn-activity-pulse { 50% { opacity: .6; } } /* stays above 3:1 against paper */

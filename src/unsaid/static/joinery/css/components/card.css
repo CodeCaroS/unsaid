@@ -15,17 +15,24 @@
 .jn-card__empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
 .jn-card__duration {
   position: absolute; inset-block-end: var(--jn-space-1); inset-inline-end: var(--jn-space-1);
-  padding: 1px var(--jn-space-1); font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); font-variant-numeric: tabular-nums;
+  padding: calc(var(--jn-space-1) / 4) var(--jn-space-1); font-size: var(--jn-text-s); font-weight: var(--jn-weight-bold); font-variant-numeric: tabular-nums;
   color: var(--jn-color-paper); background: var(--jn-color-ink); border-radius: var(--jn-radius-s);
 }
 .jn-card__title { margin: 0; font-size: var(--jn-text-m); line-height: var(--jn-leading-tight); overflow-wrap: anywhere; }
 .jn-card__link { color: inherit; text-decoration: none; }
 .jn-card__link::after { content: ""; position: absolute; inset: 0; border-radius: var(--jn-radius-m); }
-.jn-card:hover .jn-card__link { text-decoration: underline; text-decoration-color: var(--jn-color-quiet); }
+@media (hover: hover) { .jn-card:hover .jn-card__link { text-decoration: underline; text-decoration-color: var(--jn-color-quiet); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-card, .jn-card__link { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-card:active .jn-card__link { text-decoration: underline; text-decoration-color: var(--jn-color-ink); }
 /* The focus ring goes around the whole card, the area the link covers. */
 .jn-card__link:focus-visible { outline-color: transparent; }
 .jn-card__link:focus-visible::after { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: var(--jn-focus-offset); }
 .jn-card__meta { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); }
+/* The price is the one large number of a product card; the crossed-out one beside it stays quiet. */
+.jn-card__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--jn-space-2); margin: 0; font-variant-numeric: tabular-nums; }
+.jn-card__amount { font-size: var(--jn-text-l); line-height: var(--jn-leading-tight); font-weight: var(--jn-weight-bold); }
+.jn-card__compare { color: var(--jn-color-quiet); }
 .jn-card__body, .jn-card__actions { position: relative; z-index: 1; }
 .jn-card__body > :first-child { margin-top: 0; }
 .jn-card__body > :last-child { margin-bottom: 0; }

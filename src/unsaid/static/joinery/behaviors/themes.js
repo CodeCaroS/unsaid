@@ -18,6 +18,10 @@ export const THEMES = [
     "label": "csv"
   },
   {
+    "value": "lunnoki",
+    "label": "lunnoki"
+  },
+  {
     "value": "pencil",
     "label": "pencil"
   }

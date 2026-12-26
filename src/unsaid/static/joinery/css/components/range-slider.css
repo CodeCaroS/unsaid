@@ -1,10 +1,11 @@
 /* Range slider: native range inputs, one or two on one track. The inputs lie on top of each other and only
-   their thumbs take the pointer, so both stay draggable; the keyboard, touch and screen readers get the
+   their thumbs take the pointer, so both stay draggable (a tap on the line beside them is handled by the track); the keyboard, touch and screen readers get the
    native slider. The fill between the thumbs comes from --jn-low and --jn-high (fractions, set by script).
    The current values are also written out below in words, so nobody has to read them off the track. */
 .jn-range { --jn-range-thumb: var(--jn-size-target-min); display: grid; gap: var(--jn-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .jn-range__legend { padding: 0; margin-block-end: var(--jn-space-2); font-weight: var(--jn-weight-bold); }
-.jn-range__track { position: relative; height: var(--jn-range-thumb); }
+.jn-range__track { position: relative; height: var(--jn-range-thumb); cursor: pointer; } /* a tap on the line moves the nearest thumb there */
+.jn-range:disabled .jn-range__track, .jn-range__track:has(> :disabled) { cursor: default; }
 .jn-range__track::before, .jn-range__track::after {
   content: ""; position: absolute; top: 50%; height: var(--jn-size-line); translate: 0 -50%; border-radius: var(--jn-radius-round);
 }
@@ -14,10 +15,15 @@
   width: calc((var(--jn-high, 0) - var(--jn-low, 0)) * (100% - var(--jn-range-thumb)));
   background: var(--jn-color-accent);
 }
+/* One thumb: the fill starts at the very beginning of the track, not at the center of a thumb at the minimum. */
+.jn-range__track:has(> .jn-range__input:only-of-type)::after {
+  inset-inline-start: 0; width: calc(var(--jn-range-thumb) / 2 + var(--jn-high, 0) * (100% - var(--jn-range-thumb)));
+}
 .jn-range__input {
   position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
   appearance: none; background: none; pointer-events: none;
 }
+.jn-range__track[data-low-on-top] > .jn-range__input:first-of-type { z-index: 2; }
 /* The focus ring goes on the thumb below; on the input it would frame the whole track for either thumb. */
 .jn-range__input:focus-visible { outline-color: transparent; }
 .jn-range__input::-webkit-slider-runnable-track { height: 100%; background: none; }
@@ -32,4 +38,44 @@
 }
 .jn-range__input:focus-visible::-webkit-slider-thumb { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: var(--jn-focus-offset); }
 .jn-range__input:focus-visible::-moz-range-thumb { outline: var(--jn-focus-width) solid var(--jn-color-ink); outline-offset: var(--jn-focus-offset); }
+/* Touch: the thumb takes the finger on 44px and still looks 24px wide. The rest is a clear border, and the ring
+   moves inside it. Forced colors paint clear borders, so there the thumb simply is 44px. */
+@media (pointer: coarse) {
+  .jn-range { --jn-range-thumb: var(--jn-size-target); }
+}
+@media (pointer: coarse) and (forced-colors: none) {
+  .jn-range__input::-webkit-slider-thumb {
+    border: calc((var(--jn-size-target) - var(--jn-size-target-min)) / 2) solid transparent; background-clip: padding-box; box-shadow: inset 0 0 0 2px var(--jn-color-ink);
+  }
+  .jn-range__input::-moz-range-thumb {
+    border: calc((var(--jn-size-target) - var(--jn-size-target-min)) / 2) solid transparent; background-clip: padding-box; box-shadow: inset 0 0 0 2px var(--jn-color-ink);
+  }
+  /* Two thumbs less than 44px apart: each gives up its clear border on the side of the other, so a finger on a
+     dot takes that dot. Not while the keyboard shows the ring, which the clip would cut. */
+  .jn-range__track { container-type: inline-size; }
+  .jn-range__track > .jn-range__input:not(:only-of-type) {
+    --jn-range-clip: clamp(0px, (var(--jn-range-thumb) - (var(--jn-high, 1) - var(--jn-low, 0)) * (100cqi - var(--jn-range-thumb))) / 2, (var(--jn-size-target) - var(--jn-size-target-min)) / 2);
+    --jn-range-clip-left: 0px; --jn-range-clip-right: 0px;
+  }
+  .jn-range__track > .jn-range__input:first-of-type:not(:only-of-type, :dir(rtl)),
+  .jn-range__track > .jn-range__input:last-of-type:not(:only-of-type):dir(rtl) { --jn-range-clip-right: var(--jn-range-clip); }
+  .jn-range__track > .jn-range__input:last-of-type:not(:only-of-type, :dir(rtl)),
+  .jn-range__track > .jn-range__input:first-of-type:not(:only-of-type):dir(rtl) { --jn-range-clip-left: var(--jn-range-clip); }
+  .jn-range__input:not(:focus-visible)::-webkit-slider-thumb { clip-path: inset(0 var(--jn-range-clip-right) 0 var(--jn-range-clip-left)); }
+  .jn-range__input:not(:focus-visible)::-moz-range-thumb { clip-path: inset(0 var(--jn-range-clip-right) 0 var(--jn-range-clip-left)); }
+  .jn-range__input:focus-visible::-webkit-slider-thumb { outline-offset: calc(var(--jn-focus-offset) - (var(--jn-size-target) - var(--jn-size-target-min)) / 2); }
+  .jn-range__input:focus-visible::-moz-range-thumb { outline-offset: calc(var(--jn-focus-offset) - (var(--jn-size-target) - var(--jn-size-target-min)) / 2); }
+}
 .jn-range__values { margin: 0; font-size: var(--jn-text-s); color: var(--jn-color-quiet); font-variant-numeric: tabular-nums; }
+/* Disabled: the whole slider fades and the thumb no longer offers grabbing. */
+.jn-range:has(.jn-range__input:disabled), .jn-range:disabled { opacity: var(--jn-opacity-disabled); }
+.jn-range__input:disabled::-webkit-slider-thumb { cursor: not-allowed; }
+.jn-range__input:disabled::-moz-range-thumb { cursor: not-allowed; }
+/* Forced colors drop the backgrounds that draw the line and the fill: a thin line in the text color, and the
+   chosen part thicker in the system highlight, so the two differ by size too. */
+@media (forced-colors: active) {
+  .jn-range__track::before, .jn-range__track::after { forced-color-adjust: none; }
+  .jn-range__track::before { height: var(--jn-size-border); background: CanvasText; }
+  .jn-range__track::after { height: calc(var(--jn-size-line) * 2); background: Highlight; }
+  .jn-range__track:has(> :disabled)::before, .jn-range__track:has(> :disabled)::after { background: GrayText; }
+}

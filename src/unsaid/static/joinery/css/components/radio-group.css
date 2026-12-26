@@ -1,0 +1,25 @@
+/* Radio group: a fieldset with its legend, the hint and error under the legend, and one native radio per
+   row. Same box size, gaps and text as Checkbox, so radios and checkboxes line up in one form. */
+.jn-radios { display: grid; gap: var(--jn-space-2); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.jn-radios__legend { padding: 0; margin-block-end: var(--jn-space-1); font-weight: var(--jn-weight-bold); }
+.jn-radios__hint, .jn-radios__error { margin: 0; font-size: var(--jn-text-s); }
+.jn-radios__hint { color: var(--jn-color-quiet); }
+.jn-radios__error { font-weight: var(--jn-weight-bold); color: var(--jn-color-error); }
+.jn-radios__option { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--jn-space-2); align-items: start; }
+.jn-radios__input {
+  width: var(--jn-size-target-min); height: var(--jn-size-target-min); margin: 0;
+  accent-color: var(--jn-color-accent); cursor: pointer;
+}
+.jn-radios__label { cursor: pointer; }
+/* The circle sits centered on the label's first line at every text size: half the difference between the line and the circle. */
+.jn-radios__input { margin-block-start: calc((var(--jn-text-m) * var(--jn-leading-body) - var(--jn-size-target-min)) / 2); }
+/* Disabled: one radio, or the whole fieldset (disabled on the fieldset disables every radio in it). */
+.jn-radios__option:has(.jn-radios__input:disabled) { opacity: var(--jn-opacity-disabled); }
+.jn-radios:disabled .jn-radios__option { opacity: 1; }
+.jn-radios:disabled { opacity: var(--jn-opacity-disabled); }
+.jn-radios__input:disabled, .jn-radios__option:has(.jn-radios__input:disabled) .jn-radios__label { cursor: not-allowed; }
+/* Touch: the label row is a full 44 px target; the box stays centered on the label's first line. */
+@media (pointer: coarse) {
+  .jn-radios__label { padding-block: calc((var(--jn-size-target) - var(--jn-text-m) * var(--jn-leading-body)) / 2); }
+  .jn-radios__input { margin-block-start: max(calc((var(--jn-size-target) - var(--jn-size-target-min)) / 2), calc((var(--jn-text-m) * var(--jn-leading-body) - var(--jn-size-target-min)) / 2)); }
+}

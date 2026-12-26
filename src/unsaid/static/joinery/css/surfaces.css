@@ -14,3 +14,27 @@
   10%, 90% { --jn-fade-start: var(--jn-space-4); --jn-fade-end: var(--jn-space-4); }
   100% { --jn-fade-start: var(--jn-space-4); --jn-fade-end: 0px; }
 }
+/* Scrim: text on a photo. Put .jn-scrim on the box and the text in .jn-scrim__text after the picture. The
+   text sits on a dark floor (74 % of the scrim color: 4.5:1 and more for light text even on a white photo)
+   that grows with the text, and above it the fade eases out over --jn-space-6, so it has no visible edge.
+   Picture and text share one grid cell: long text makes the box taller instead of running off the top.
+   The scrim and text colors are the same in every theme, because they sit on a picture, not on the page. */
+.jn-scrim { display: grid; margin: 0; }
+.jn-scrim > * { grid-area: 1 / 1; }
+.jn-scrim > :is(img, picture, video) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.jn-scrim__text {
+  align-self: end; margin: 0; padding: var(--jn-space-6) var(--jn-space-3) var(--jn-space-3); color: var(--jn-photo-text);
+  background: linear-gradient(to top,
+    color-mix(in srgb, var(--jn-photo-scrim) 74%, transparent) calc(100% - var(--jn-space-6) * 1),
+    color-mix(in srgb, var(--jn-photo-scrim) 54.0%, transparent) calc(100% - var(--jn-space-6) * 0.81),
+    color-mix(in srgb, var(--jn-photo-scrim) 38.5%, transparent) calc(100% - var(--jn-space-6) * 0.66),
+    color-mix(in srgb, var(--jn-photo-scrim) 28.1%, transparent) calc(100% - var(--jn-space-6) * 0.53),
+    color-mix(in srgb, var(--jn-photo-scrim) 19.2%, transparent) calc(100% - var(--jn-space-6) * 0.435),
+    color-mix(in srgb, var(--jn-photo-scrim) 12.6%, transparent) calc(100% - var(--jn-space-6) * 0.35),
+    color-mix(in srgb, var(--jn-photo-scrim) 7.4%, transparent) calc(100% - var(--jn-space-6) * 0.27),
+    color-mix(in srgb, var(--jn-photo-scrim) 4.1%, transparent) calc(100% - var(--jn-space-6) * 0.198),
+    color-mix(in srgb, var(--jn-photo-scrim) 2.1%, transparent) calc(100% - var(--jn-space-6) * 0.139),
+    color-mix(in srgb, var(--jn-photo-scrim) 0.7%, transparent) calc(100% - var(--jn-space-6) * 0.09),
+    color-mix(in srgb, var(--jn-photo-scrim) 0%, transparent) calc(100% - var(--jn-space-6) * 0));
+}
+@media (forced-colors: active) { .jn-scrim__text { background: Canvas; color: CanvasText; } }

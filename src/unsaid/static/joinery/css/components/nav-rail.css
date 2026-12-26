@@ -1,6 +1,6 @@
 /* Navigation rail: a narrow column of top-level destinations with icon space and a visible label each.
    The current item has two signals: a filled background and a bar on its leading edge. */
-.jn-rail { width: 88px; padding: var(--jn-space-2) 0; }
+.jn-rail { inline-size: var(--jn-size-rail); padding: var(--jn-space-2) 0; }
 .jn-rail__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .jn-rail__item {
   position: relative; display: grid; justify-items: center; gap: var(--jn-space-1);
@@ -8,12 +8,15 @@
   font-size: var(--jn-text-s); text-align: center; text-decoration: none; color: var(--jn-color-quiet);
   border-radius: var(--jn-radius-l);
 }
-.jn-rail__item:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); }
+@media (hover: hover) { .jn-rail__item:hover { color: var(--jn-color-ink); background: var(--jn-color-soft); } }
+/* Touch: the own pressed state replaces the grey tap flash, and a double tap does not zoom. */
+.jn-rail__item { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.jn-rail__item:active { color: var(--jn-color-ink); background: var(--jn-color-soft); }
 .jn-rail__item[aria-current="page"] {
   color: var(--jn-color-ink); font-weight: var(--jn-weight-bold); background: var(--jn-color-soft);
 }
 .jn-rail__item[aria-current="page"]::before {
-  content: ""; position: absolute; inset: var(--jn-space-2) auto var(--jn-space-2) 0; width: 3px;
+  content: ""; position: absolute; inset-block: var(--jn-space-2); inset-inline-start: 0; inline-size: var(--jn-size-mark);
   border-radius: var(--jn-radius-round); background: var(--jn-color-accent);
 }
 .jn-rail__icon { width: var(--jn-icon-size); height: var(--jn-icon-size); display: grid; place-items: center; font-size: var(--jn-text-m); }
