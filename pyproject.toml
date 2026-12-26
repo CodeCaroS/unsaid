@@ -27,7 +27,7 @@ dependencies = [
     # downloads links in the queue (TikTok, YouTube, …)
     "yt-dlp>=2025.1",
     # PDFs: the text layer, and pages rendered for OCR when a page is a scan (PDFium, no JavaScript)
-    "pypdfium2>=5",
+    "pypdfium2>=5.16.0",
 ]
 
 [project.optional-dependencies]
@@ -35,7 +35,7 @@ dependencies = [
 mac = ["mlx-whisper>=0.4"]
 # web UI for the queue (unsaid-web), always included in the Docker image
 web = [
-    "fastapi>=0.115",
+    "fastapi>=0.168.4",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",
 ]
