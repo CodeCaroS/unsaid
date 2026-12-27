@@ -48,7 +48,8 @@ def to_markdown(r: Result) -> str:
     if r.meta.get("url"):
         z += [f"Source: {r.meta['url']}", ""]
     if r.meta.get("transcript_error"):
-        z += [f"> Speech not read, so the texts below may also be said: {plain(r.meta['transcript_error'])}", ""]
+        so = "" if r.kind == "audio" else ", so the texts below may also be said"
+        z += [f"> Speech not read{so}: {plain(r.meta['transcript_error'])}", ""]
     if r.meta.get("description"):
         z += ["## Description", "", plain(r.meta["description"]), ""]
 
@@ -60,6 +61,8 @@ def to_markdown(r: Result) -> str:
 
     if r.transcript:
         z += ["## Spoken", "", plain(r.transcript), ""]
+    elif r.kind == "audio" and not r.meta.get("transcript_error"):
+        z += ["No speech was found in this recording.", ""]
 
     handles = sorted({s.text for s in r.screen_texts if s.kind == "handle"})
     if handles:
@@ -75,7 +78,7 @@ def to_markdown(r: Result) -> str:
             z.append(f"- `{_time(t)}` " + " / ".join(lines))
         z.append("")
 
-    if r.kind == "video" and r.timeline:
+    if r.kind in ("video", "audio") and r.timeline:
         z += ["## Timeline", ""]
         for e in r.timeline:
             mark = "🗣" if e["source"] == "speech" else "▣"

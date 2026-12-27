@@ -39,12 +39,12 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import __version__, inbox
+from . import __version__, inbox, jobs
 from . import favorites as fav
 from .core import AUDIO, IMAGE, PDF, VIDEO
 from .importers import tiktok_export
-from .jobs import STATES, Job, Queue, home, links_in_text, title
-from .net import UnsafeURL, check_url
+from .jobs import STATES, Job, Queue, drop_upload, home, links_in_text, slides_name, title
+from .net import HostNotResolved, UnsafeURL, check_url
 from .pdf import looks_like_pdf
 
 ALLOWED_TYPES = VIDEO | IMAGE | AUDIO | PDF
@@ -67,7 +67,7 @@ def output_dir() -> Path:
 
 
 def upload_dir() -> Path:
-    p = home() / "uploads"
+    p = jobs.upload_dir()
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -182,9 +182,14 @@ def _info(j: Job) -> dict:
 
 
 def _safe_name(name: str) -> str:
-    stem = Path((name or "file").replace("\\", "/")).name
-    stem = re.sub(r"[^\w.\- ]", "_", stem).strip(" .") or "file"
-    return stem[:120]
+    """A file name that is safe on every system. A long one loses the end of its stem, never its extension.
+
+    File systems take 255 bytes; 200 leave room for what is added to the stem ("-2", "-0123abcd.json")."""
+    name = Path((name or "file").replace("\\", "/")).name
+    p = Path(re.sub(r"[^\w.\- ]", "_", name).strip(" .") or "file")
+    ext = p.suffix if len(p.suffix) <= 10 else ""
+    stem = p.name[: len(p.name) - len(ext)][:120].encode()[:200].decode(errors="ignore")
+    return (stem.rstrip(" .") or "file") + ext
 
 
 def _display(entry: str) -> str:
@@ -192,27 +197,14 @@ def _display(entry: str) -> str:
     if entry.startswith(("http://", "https://")):
         return entry
     p = Path(entry)
-    if p.is_dir():
-        images = sorted(f.name for f in p.iterdir() if f.suffix.lower() in IMAGE)
-        if images:
-            return f"Slide set · {len(images)} images ({images[0]} …)" if len(images) > 1 else images[0]
-    return p.name
+    return (slides_name(p) if p.is_dir() else "") or p.name
 
 
 def _delete_job_files(j: Job) -> None:
     """Removes what unsaid itself stored for a job: its upload and its download. Results stay."""
-    uploads, media = upload_dir().resolve(), (home() / "media" / str(j.id)).resolve()
-    own = Path(j.input).resolve() if not j.input.startswith(("http://", "https://")) else None
-    for p in (own, media):
-        if p is None or not p.exists():
-            continue
-        if p == media or p.is_relative_to(uploads):
-            if p.is_dir():
-                shutil.rmtree(p, ignore_errors=True)
-            else:
-                p.unlink(missing_ok=True)
-    if own and own.parent != uploads and own.parent.is_relative_to(uploads) and not any(own.parent.iterdir()):
-        own.parent.rmdir()  # the upload folder is empty now
+    shutil.rmtree(home() / "media" / str(j.id), ignore_errors=True)
+    if not j.input.startswith(("http://", "https://")):
+        drop_upload(Path(j.input))
 
 
 def _result_file(j: Job, ext: str) -> Path:
@@ -246,7 +238,7 @@ def _unescape(line: str) -> str:
     return _ESCAPED.sub(lambda m: m.group(1) + (m.group(2) or f"{m.group(3)}{m.group(4)}"), line)
 
 
-_LINK_RE = re.compile(r"(https?://[^\s<>&]+)")
+_LINK_RE = re.compile(r"(https?://(?:&amp;|[^\s<>&])+)")  # in escaped text: "&amp;" belongs to a link, "&gt;" ends it
 
 
 def _inline(text: str) -> str:
@@ -718,9 +710,9 @@ def app() -> FastAPI:
         for url in found:
             try:
                 await run_in_threadpool(check_url, url)
+            except HostNotResolved:
+                continue  # DNS is down for a moment: queue it, the worker checks again before downloading
             except UnsafeURL as ex:
-                if str(ex).startswith("cannot resolve"):
-                    continue  # DNS is down for a moment: queue it, the worker checks again before downloading
                 return _inbox_error(400, f"Refused: {ex}")
         with Queue() as q:
             new, old = q.add(found)

@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 from importlib import resources
+from pathlib import Path
 
 import pytest
 
@@ -12,7 +13,7 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
 from unsaid import jobs, web
-from unsaid.web import app
+from unsaid.web import _safe_name, app
 
 H = {"X-Unsaid": "1"}
 
@@ -623,3 +624,28 @@ def test_a_video_without_its_speech_is_marked_and_can_be_read_again(client, tmp_
     with jobs.Queue() as q:
         q.update(1, state="done")
     assert client.get("/api/library").json()["items"][0]["speech_error"] is None
+
+
+def test_long_file_names_keep_their_extension(client):
+    names = ["a" * 143 + ".mp4", "動画" * 60 + ".mp4", "ok.mp4", "ü" * 300, ".mp4", "a." + "b" * 300 + ".MP4"]
+    safe = [_safe_name(n) for n in names]
+    assert all(len(f"{n}-0123abcd.json".encode()) <= 255 for n in safe)
+    assert safe[0] == "a" * 120 + ".mp4" and safe[1].endswith("画.mp4") and safe[5].endswith(".MP4")
+    files = [("files", (n, b"x", "video/mp4")) for n in [*names[:3], names[0]]]
+    r = client.post("/api/files", files=files, headers=H)
+    assert r.json() == {"new": 4, "already_queued": 0}
+
+
+def test_removing_a_card_whose_upload_is_gone(client):
+    client.post("/api/files", files=[("files", ("a.mp4", b"x", "video/mp4"))], headers=H)
+    j = jobs.Queue().get(1)
+    jobs.drop_upload(Path(j.input))
+    assert not Path(j.input).parent.exists()
+    assert client.delete("/api/jobs/1", headers=H).json() == {"ok": True}
+
+
+def test_links_keep_their_parameters():
+    from unsaid.web import render_markdown
+
+    html = render_markdown('# v.mp4\n\n## Description\n\nhttps://x.example/?a=1&b=2&c=3 <https://y.example/?q=1> "z"\n')
+    assert 'href="https://x.example/?a=1&amp;b=2&amp;c=3"' in html and 'href="https://y.example/?q=1"' in html

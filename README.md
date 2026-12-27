@@ -31,7 +31,7 @@ unsaid reads both channels and compares them. What is said and also shown (burne
 
 ## What you get
 
-- **Paste links, get text.** TikTok, YouTube, Instagram and [everything else yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or your own videos, images and photo carousels. Paste a whole chat or note: the links are picked out.
+- **Paste links, get text.** TikTok, YouTube, Instagram and [everything else yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), or your own videos, voice memos, images and photo carousels. Paste a whole chat or note: the links are picked out.
 - **A queue that survives anything.** Hundreds of links at once, processed one after another, with progress and the time left. Stop the computer, start it again, and it continues where it left off. Duplicates are recognised before anything is downloaded.
 - **A library to work from.** Every finished video is a card with its preview and its finds first. Filter by channel, hashtags or text, copy a line with one click, mark what you have taken over as read.
 - **Your TikTok favorites, saved for good.** Import the TikTok data archive and keep every saved post, even after it is deleted on TikTok. Pick the ones worth reading and send them to the queue, or export the list.
@@ -183,11 +183,11 @@ Copy `.env.example` to `.env`, change what you need, and run `docker compose up 
 | `UNSAID_PORT` | `8080` | port on your computer |
 | `UNSAID_MEMORY` | `6g` | memory limit of the worker |
 | `UNSAID_PASSWORD` | empty | password for the web UI (any user name) |
-| `UNSAID_ALLOWED_HOSTS` | empty | only download from these sites, e.g. `tiktok.com,youtube.com,youtu.be` |
+| `UNSAID_ALLOWED_HOSTS` | empty | only accept links to these sites, e.g. `tiktok.com,youtube.com,youtu.be` |
 | `UNSAID_MAX_DOWNLOAD_MB` | `500` | largest file that is downloaded |
 | `UNSAID_MAX_DURATION` | `3600` | longest video in seconds; livestreams are refused |
 | `UNSAID_ALLOW_GENERIC` | `0` | `1` also downloads direct media links from sites yt-dlp has no extractor for |
-| `UNSAID_KEEP_MEDIA` | `0` | `1` keeps downloaded videos after processing. By default they are deleted once the result is written. |
+| `UNSAID_KEEP_MEDIA` | `0` | `1` keeps downloaded videos and uploads after processing. By default they are deleted once the result is written. (Your own files stay: the upload is a copy.) |
 | `UNSAID_ALLOW_PRIVATE` | `0` | `1` allows links into your own network, e.g. a NAS (only if you trust everyone who can add links) |
 | `UNSAID_BIND` | `127.0.0.1` | network address the UI is published on, see below |
 | `UNSAID_WEB_HOSTS` | `localhost,127.0.0.1,[::1]` | host names the UI answers to |
@@ -230,6 +230,7 @@ Install [uv](https://docs.astral.sh/uv/), then in the repository:
 ```bash
 uv sync --extra web           # add --extra mac on Apple Silicon for GPU transcription
 uv run unsaid clip.mp4
+uv run unsaid memo.m4a        # a recording gives a transcript
 uv run unsaid ~/Downloads/clips --out results
 uv run unsaid post_123/       # a folder of images (+ optional sound) is one photo carousel
 uv run unsaid clip.mp4 --model small --language en   # faster, English only
@@ -251,7 +252,8 @@ uv run unsaid-web                          # the web UI on http://127.0.0.1:8080
 
 - The queue lives in `~/.local/share/unsaid/queue.db` (or `UNSAID_HOME`). Links can be added at any time, also while `run` is going, and `run` continues after an interruption.
 - Duplicates are recognised even when two short links point to the same video, before the video is downloaded.
-- A failing link is tried up to three times, after a pause of 30 seconds and then 3 minutes, and moves to the end of the queue so it does not block the others.
+- A failing link is tried up to three times, after a pause of 30 seconds and then 3 minutes, and moves to the end of the queue so it does not block the others. Without a network the links wait and no attempt is used up.
+- When a link fails for good or is removed, another link to the same video that was set aside as a duplicate gets its turn. Adding a failed link again tries it again.
 - The caption is saved as `meta.description` and the link as `meta.url`. With tool lists, the caption often holds more than the video.
 
 ### As a library

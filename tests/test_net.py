@@ -195,3 +195,35 @@ def test_guard_cuts_a_trickle_at_the_deadline(monkeypatch):
         over.set()
         server.close()
     assert time.monotonic() - start < 3
+
+
+def test_a_name_that_does_not_resolve_is_not_a_refused_link(monkeypatch):
+    def fail(*_a, **_kw):
+        raise socket.gaierror(-3, "Temporary failure in name resolution")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fail)
+    with pytest.raises(net.HostNotResolved):
+        net.check_url("https://www.youtube.com/watch?v=1")
+    assert not issubclass(net.HostNotResolved, net.UnsafeURL) and not net.online()
+
+
+def test_images_of_an_allowed_site_pass_the_list_but_not_the_address_check(monkeypatch):
+    monkeypatch.setenv("UNSAID_ALLOWED_HOSTS", "tiktok.com")
+    _resolve_to(monkeypatch, "93.184.215.14")
+    image = "https://p16-sign.tiktokcdn-us.com/1.jpg"
+    with pytest.raises(net.UnsafeURL):
+        net.check_url(image)
+    assert net.check_url(image, ("tiktokcdn-us.com",)) == image
+    with pytest.raises(net.UnsafeURL):
+        net.check_url("https://evil.example/1.jpg", ("tiktokcdn-us.com",))
+    _resolve_to(monkeypatch, "192.168.1.10")
+    with pytest.raises(net.UnsafeURL):
+        net.check_url(image, ("tiktokcdn-us.com",))
+
+
+def test_only_a_missing_network_looks_offline():
+    wrapped = RuntimeError("download failed")
+    wrapped.__cause__ = socket.gaierror(-2, "Name or service not known")
+    assert net.looks_offline(wrapped) and net.looks_offline(RuntimeError("Failed to resolve 'x' ([Errno 11001])"))
+    assert not net.looks_offline(RuntimeError("HTTP Error 404: Not Found"))
+    assert not net.looks_offline(ConnectionRefusedError(111, "Connection refused"))

@@ -2,12 +2,14 @@
 
 import shutil
 import subprocess
+import wave
 from pathlib import Path
 
 import pytest
 
 from unsaid import core, read
 from unsaid.core import spoken_similarity
+from unsaid.output import to_markdown
 from unsaid.speech import Segment, is_hallucination
 
 SEGS = [
@@ -143,3 +145,52 @@ def test_noise_never_becomes_a_find():
     r = core._build("x.mp4", "0" * 64, "video", 10.0, None, [], screen)
     assert r.only_on_screen == ["9 dB", "7dB", "LIMITING"]
     assert [x["text"] for x in r.timeline] == ["9 dB", "7dB", "LIMITING"]
+
+
+# ---------------------------------------------------------------- recordings
+
+
+def _memo(path, seconds=2):
+    with wave.open(str(path), "wb") as w:
+        w.setparams((1, 2, 8000, 0, "NONE", ""))
+        w.writeframes(b"\0\0" * 8000 * seconds)
+    return path
+
+
+def test_a_recording_gives_a_transcript(tmp_path, monkeypatch):
+    monkeypatch.setattr("unsaid.speech.transcribe", lambda *a, **k: ([Segment(0.5, 1.5, "Buy milk")], "en"))
+    r = read(_memo(tmp_path / "memo.wav"))
+    assert (r.kind, r.duration, r.language, r.transcript) == ("audio", 2.0, "en", "Buy milk")
+    md = to_markdown(r)
+    assert "audio · 0:02 · en" in md and "## Spoken\n\nBuy milk" in md and "- `0:00` 🗣 Buy milk" in md
+
+
+def test_a_recording_without_speech_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("unsaid.speech.transcribe", lambda *a, **k: ([], None))
+    assert "No speech was found" in to_markdown(read(_memo(tmp_path / "memo.wav")))
+
+    def broken(*_a, **_k):
+        raise OSError("no model")
+
+    monkeypatch.setattr("unsaid.speech.transcribe", broken)
+    md = to_markdown(read(_memo(tmp_path / "other.wav", 3)))
+    assert "> Speech not read: OSError: no model" in md and "No speech was found" not in md
+
+
+def test_a_recording_needs_speech_recognition(tmp_path):
+    with pytest.raises(ValueError, match="turned off"):
+        read(_memo(tmp_path / "memo.wav"), transcribe=False)
+
+
+def test_a_text_file_named_like_a_recording_is_refused(tmp_path):
+    (tmp_path / "memo.mp3").write_text("#EXTM3U\n/etc/passwd\n")
+    with pytest.raises(ValueError, match="No sound found"):
+        read(tmp_path / "memo.mp3")
+
+
+def test_recordings_in_a_folder_are_read_one_by_one(tmp_path):
+    for f in ("memo.wav", "talk/a.mp3", "talk/b.mp3", "post/1.jpg", "post/sound.m4a", "mix/clip.mp4", "mix/c.ogg"):
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_bytes(b"x")
+    found = sorted(p.relative_to(tmp_path).as_posix() for p in core.find_media(tmp_path))
+    assert found == ["memo.wav", "mix/c.ogg", "mix/clip.mp4", "post", "talk/a.mp3", "talk/b.mp3"]

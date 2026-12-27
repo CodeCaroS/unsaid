@@ -129,7 +129,7 @@ def add_model_args(ap: argparse.ArgumentParser) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="unsaid",
-        description="OCR and transcript for images, photo-slide folders, videos and PDFs. Runs locally.",
+        description="OCR and transcript for images, photo-slide folders, videos, sound files and PDFs. Runs locally.",
     )
     ap.add_argument("--version", action="version", version=f"unsaid {__version__}")
     ap.add_argument("paths", nargs="+", type=Path, help="files or folders")
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     targets = [t for p in a.paths for t in find_media(p)]
     if not targets:
-        print("No images, videos or PDFs found.", file=sys.stderr)
+        print("No images, videos, sound files or PDFs found.", file=sys.stderr)
         return 1
 
     a.out.mkdir(parents=True, exist_ok=True)
