@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed (#53): a link to a livestream was recorded without end and blocked the queue. Livestreams are now refused at once with a clear message. Every download also ends at `UNSAID_MAX_DOWNLOAD_MB` counted while it runs, and is cut off after 2 hours.
+- Fixed (#54): when speech recognition failed (model not downloaded, memory full), the video counted as done and every subtitle was marked as never said. It is now tried again like a failed download. If it still fails, the card says *Speech not read*, marks nothing and offers *Read again* (`POST /api/jobs/{id}/again`); the Markdown says *On screen* instead of *Only on screen*. `/api/library` has a new field `speech_error`.
+- Security: while a link is downloaded, no other program may be started with a network address. FFmpeg only joins files that are already there.
 - joinery 0.57 (#51): the design system behind the web UI moves from 0.25 to 0.57. On a phone, buttons and links show that they are pressed and no longer stay highlighted after a tap; headings sit closer to their text; removed parts of the page leave no listeners behind.
 - Security (#41): at most 10 wrong passwords a minute, then new sign-ins wait; a browser that was signed in since the last restart carries on. Refused requests carry the security headers too, Trusted Types are on, and the log of the web container warns about open host names without a password and about short passwords.
 - Security (#42): FFmpeg opens only real media containers and local files, so a playlist or list renamed to `.mp4` can no longer make it read other files. Images above 210 megapixels are refused before decoding. The address check also looks into IPv6 addresses that carry an IPv4 address (NAT64) and refuses two retired IPv6 ranges.

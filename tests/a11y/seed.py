@@ -52,12 +52,18 @@ with jobs.Queue(root / "queue.db") as q:
             "only_on_screen": finds,
             "meta": {"description": desc, "channel": channel, "seconds": 60, "url": url},
         }
+        if n == 2:  # speech recognition failed: the card marks nothing and offers "Read again"
+            res["segments"] = []
+            res["meta"]["transcript_error"] = "OSError: the speech model could not be loaded"
         name = f"clip{n}-{n:08x}"
         (out / f"{name}.json").write_text(json.dumps(res), "utf-8")
         md = [f"# {name}.mp4", "", "video · 0:30", "", f"Source: {url}", "", "## Description", "", desc, ""]
+        if n == 2:
+            md += ["> No transcript: OSError: the speech model could not be loaded", ""]
         if finds:
             md += ["## Only on screen", "", *[f"- {f}" for f in finds], ""]
-        md += ["## Spoken", "", "Here is the trick. Try it.", ""]
+        if n != 2:
+            md += ["## Spoken", "", "Here is the trick. Try it.", ""]
         (out / f"{name}.md").write_text("\n".join(md), "utf-8")
         q.update(n, state="done", result=str(out / f"{name}.md"))
     q.add(["https://www.tiktok.com/@someone/video/7700000000000000098", "https://youtu.be/waiting1"])

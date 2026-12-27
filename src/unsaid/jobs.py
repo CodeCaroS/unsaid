@@ -12,7 +12,7 @@ Photo posts (TikTok photo slides) are downloaded as a folder of images plus soun
 
 Download limits (environment variables):
     UNSAID_MAX_DOWNLOAD_MB    largest file to download, default 500
-    UNSAID_MAX_DURATION       longest video in seconds, default 3600
+    UNSAID_MAX_DURATION       longest video in seconds, default 3600 (livestreams are refused)
     UNSAID_ALLOW_GENERIC      "1" also downloads from sites yt-dlp has no extractor for (any direct media link)
     UNSAID_KEEP_MEDIA         "1" keeps downloaded videos after processing (default: deleted once the result exists)
 See net.py for the host rules.
@@ -46,6 +46,10 @@ CRASHED = (
     f"The worker was stopped {MAX_ATTEMPTS} times while reading this. Most likely it ran out of memory. "
     "The other videos go on without it."
 )
+DOWNLOAD_DEADLINE = 2 * 3600  # seconds one video may take to download
+LIVESTREAM = "livestreams are not supported; add the link again once the recording is online"
+# yt-dlp has no data for these, only an error text
+_NOT_LIVE_YET = re.compile(r"live event will begin|premieres in|not currently live", re.IGNORECASE)
 _URL = re.compile(r"https?://[^\s<>\"')\]]+")
 _TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com")
 
@@ -228,7 +232,7 @@ class Queue:
             )
         ]
         for i in ids:
-            self.update(i, state="failed", error=CRASHED, key=None)
+            self.fail(i, CRASHED)
         return ids
 
     def remove(self, i: int) -> bool:
@@ -246,6 +250,33 @@ class Queue:
             ).rowcount
             == 1
         )
+
+    def read_again(self, i: int) -> bool:
+        """Puts one finished job back into the queue, at the end. Its result stays until there is a new one."""
+        now = time.time()
+        return (
+            self.con.execute(
+                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, not_before = 0, crashes = 0, "
+                "position = ?, updated = ? WHERE id = ? AND state = 'done'",
+                (now, now, i),
+            ).rowcount
+            == 1
+        )
+
+    def cancel_again(self, i: int) -> bool:
+        """Takes a finished job that waits to be read again out of the queue. Its result is still there."""
+        sql = "UPDATE jobs SET state = 'done', error = NULL WHERE id = ? AND state = 'pending' AND result IS NOT NULL"
+        return self.con.execute(sql, (i,)).rowcount == 1
+
+    def fail(self, i: int, error: str) -> None:
+        """The job is over. The key is freed: another link to the same video may still work.
+
+        A job that already had a result (see read_again) keeps it and is done, as before."""
+        j = self.get(i)
+        if j and j.result and Path(j.result).exists():
+            self.update(i, state="done", error=error[:500], media=None)
+        else:
+            self.update(i, state="failed", error=error[:500], key=None)
 
     def retry(self) -> int:
         return self.con.execute(
@@ -290,6 +321,15 @@ def _ytdlp_options(target: Path, **extra) -> dict:
         d = info.get("duration")
         return f"longer than {max_s} s" if d and d > max_s else None
 
+    # max_filesize and too_long only work when the site says how big and how long a video is. These limits
+    # count what really arrives. The time limit is in download().
+    sizes: dict[str, int] = {}
+
+    def limits(d: dict) -> None:
+        sizes[d.get("filename") or ""] = d.get("downloaded_bytes") or 0
+        if sum(sizes.values()) > max_mb * 1024 * 1024:
+            raise UnsafeURL(f"the video is larger than {max_mb} MB")
+
     opts = {
         "outtmpl": str(target / "%(id)s.%(ext)s"),
         "quiet": True,
@@ -298,6 +338,7 @@ def _ytdlp_options(target: Path, **extra) -> dict:
         "noplaylist": True,  # a video link inside a playlist means just that video
         "max_filesize": max_mb * 1024 * 1024,
         "match_filter": too_long,
+        "progress_hooks": [limits],
         "restrictfilenames": True,
         "socket_timeout": 30,
     }
@@ -317,7 +358,7 @@ def download(url: str, target: Path, claim: Callable[[str], bool] | None = None)
 
     `claim(key)` is asked before anything big is downloaded; when it returns False, Duplicate is raised."""
     check_url(url)
-    with guarded():
+    with guarded(DOWNLOAD_DEADLINE):
         return _download(url, target, claim or (lambda _key: True))
 
 
@@ -340,6 +381,8 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
             if tid and _no_video_formats(ex):
                 # a slide post without sound, linked as /video/ (#21)
                 return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
+            if _NOT_LIVE_YET.search(str(ex)):
+                raise UnsafeURL(LIVESTREAM) from ex
             if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
                 raise
             if not tid and _serves_pdf(real):  # a PDF behind a link without ".pdf", e.g. arxiv.org/pdf/2401.00001
@@ -352,6 +395,8 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
             return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
         if info.get("_type") in ("playlist", "multi_video"):
             raise UnsafeURL("playlists and channels are not processed; add the single video links instead")
+        if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
+            raise UnsafeURL(LIVESTREAM)
         key = f"{info.get('extractor_key', 'web').lower()}:{info.get('id')}"
         if not claim(key):
             raise Duplicate(key)
@@ -589,7 +634,7 @@ def _drop_media(media_root: Path, i: int) -> None:
 def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_file: Path | None = None, **kw) -> int:
     """Processes pending jobs. Returns the number finished."""
     from .cli import summary, write_result
-    from .core import read
+    from .core import SpeechNotRead, read
 
     media_root = home() / "media"
     out.mkdir(parents=True, exist_ok=True)
@@ -623,7 +668,9 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
                 source = Path(j.input)
                 if not source.exists():
                     raise FileNotFoundError(source)
-            r = read(source, **kw)
+            # A failed speech recognition (often the model download) is a failed attempt. Only the last attempt
+            # keeps the screen texts without it.
+            r = read(source, need_speech=j.attempts < MAX_ATTEMPTS, **kw)
             info = _source_info(source)
             if text := info.get("description"):
                 r.meta["description"] = text  # the caption is often the most complete source for tool lists
@@ -645,23 +692,27 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             raise
         except UnsafeURL as ex:
             # Not worth retrying: the link itself is refused
-            q.update(j.id, state="failed", error=f"Refused: {ex}"[:500], key=None)
+            q.fail(j.id, f"Refused: {ex}")
             _drop_media(media_root, j.id)
             print(f"    refused: {ex}", file=sys.stderr)
         except PDFError as ex:
             # Broken, password-protected or too slow: the same file fails the same way again
-            q.update(j.id, state="failed", error=f"PDF: {ex}"[:500], key=None)
+            q.fail(j.id, f"PDF: {ex}")
             _drop_media(media_root, j.id)
             print(f"    PDF not read: {ex}", file=sys.stderr)
         except Exception as ex:  # noqa: BLE001
-            state = "failed" if j.attempts >= MAX_ATTEMPTS else "pending"
-            q.update(j.id, state=state, error=f"{type(ex).__name__}: {ex}"[:500])
-            if state == "failed":
-                q.update(j.id, key=None)  # another link to the same video may still work
+            speech = isinstance(ex, SpeechNotRead)
+            error = f"Speech not read: {ex}" if speech else f"{type(ex).__name__}: {ex}"
             print(f"    error ({j.attempts}/{MAX_ATTEMPTS}): {ex}", file=sys.stderr)
-            if state == "pending":
-                # Behind the others. A site may need a pause; for a local file there is nothing to wait for
-                q.postpone(j.id, RETRY_WAITS[j.attempts - 1] if is_link else 0)
+            if j.attempts >= MAX_ATTEMPTS:
+                q.fail(j.id, error)
+                if q.get(j.id).state == "done":  # an older result stays (read_again), so the download can go
+                    _drop_media(media_root, j.id)
+            else:
+                q.update(j.id, state="pending", error=error[:500])
+                # Behind the others. A site or the model download may need a pause; otherwise there is nothing
+                # to wait for with a local file
+                q.postpone(j.id, RETRY_WAITS[j.attempts - 1] if is_link or speech else 0)
 
 
 def _stop(_signum, _frame) -> None:

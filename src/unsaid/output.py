@@ -48,12 +48,13 @@ def to_markdown(r: Result) -> str:
     if r.meta.get("url"):
         z += [f"Source: {r.meta['url']}", ""]
     if r.meta.get("transcript_error"):
-        z += [f"> No transcript: {r.meta['transcript_error']}", ""]
+        z += [f"> Speech not read, so the texts below may also be said: {plain(r.meta['transcript_error'])}", ""]
     if r.meta.get("description"):
         z += ["## Description", "", plain(r.meta["description"]), ""]
 
     if r.only_on_screen:
-        z += ["## Only on screen", ""]
+        # Without a transcript nothing is known to be unsaid
+        z += ["## On screen" if r.meta.get("transcript_error") else "## Only on screen", ""]
         z += [f"- {t}" for t in r.only_on_screen]
         z.append("")
 

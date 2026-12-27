@@ -44,6 +44,9 @@ main:focus { outline: none; }
 .jn-card__body .quiet { margin: 0; font-size: var(--jn-text-s); }
 .jn-card__actions { align-items: center; }
 
+/* Speech recognition failed: the tag, then what that means for the texts below */
+.speech-error { margin: 0 0 var(--jn-space-2); font-size: var(--jn-text-s); }
+
 /* A find: the marked line, a button that copies it */
 .finds { display: grid; gap: var(--jn-space-1); margin: 0 0 var(--jn-space-1); padding: 0; list-style: none; }
 .find {

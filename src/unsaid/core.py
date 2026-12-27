@@ -63,6 +63,10 @@ class Result:
         return cls(**d)
 
 
+class SpeechNotRead(RuntimeError):
+    """Speech recognition failed (model missing, no memory, broken audio track). Raised with need_speech only."""
+
+
 @dataclass
 class Settings:
     model: str = "large-v3-turbo"
@@ -72,6 +76,7 @@ class Settings:
     ocr: bool = True
     cache: bool = True
     force: bool = False  # skip reading the cache, but still write the new result into it
+    need_speech: bool = False  # raise SpeechNotRead instead of returning a result without the transcript
 
     def key(self) -> str:
         return f"{__version__}|{self.model}|{self.language}|{self.fps}|{self.transcribe}|{self.ocr}"
@@ -89,7 +94,7 @@ def cache_dir() -> Path:
 def read(path: str | os.PathLike, **kw) -> Result:
     """Process a video, an image, a PDF, or a folder of photo slides (images plus an optional audio file).
 
-    Keyword arguments are the fields of Settings: model, language, fps, transcribe, ocr, cache, force.
+    Keyword arguments are the fields of Settings: model, language, fps, transcribe, ocr, cache, force, need_speech.
     """
     s = Settings(**kw)
     p = Path(path)
@@ -215,7 +220,9 @@ def _transcript(p: Path, s: Settings):
 
     try:
         segments, language = transcribe(str(p), s.model, s.language)
-    except Exception as ex:  # noqa: BLE001
+    except Exception as ex:
+        if s.need_speech:
+            raise SpeechNotRead(f"{type(ex).__name__}: {ex}") from ex
         return [], None, f"{type(ex).__name__}: {ex}"
     return [asdict(x) for x in segments], language, None
 

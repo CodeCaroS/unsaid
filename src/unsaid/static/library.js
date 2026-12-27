@@ -43,7 +43,7 @@ function matches(it, read, skip) {
   if (skip !== "channel" && state.channel && it.channel !== state.channel) return false;
   if (skip !== "tags") for (const t of state.tags) if (!it.tags.includes(t)) return false;
   if (state.hideRead && read.has(it.id)) return false;
-  if (state.onlyFinds && !it.finds.length) return false;
+  if (state.onlyFinds && (!it.finds.length || it.speech_error)) return false;
   if (state.q) {
     const q = state.q.toLowerCase();
     const hay = [it.title, it.channel, ...it.tags, ...it.finds.map(f => f.text)].join("\n").toLowerCase();
@@ -144,9 +144,18 @@ const pages = n => n === 1 ? "1 page" : n + " pages";
 function finds(it) {
   const wrap = el("div", undefined, "jn-card__body");
   if (it.kind === "pdf") { wrap.append(el("p", "PDF" + (it.pages ? " · " + pages(it.pages) : "") + ". Open it to read the text page by page.", "quiet")); return wrap; }
+  if (it.speech_error) {
+    // Without the speech nothing is known to be unsaid, so no text gets the highlighter
+    const note = el("p", undefined, "speech-error");
+    note.append(el("span", "Speech not read", "jn-status jn-status--failed"),
+      it.finds.length ? " These texts were on screen. They may also have been said." : " No text on screen either.");
+    wrap.append(note);
+    if (it.error && !it.error.startsWith("Speech not read")) wrap.append(el("p", "Reading it again failed: " + it.error, "speech-error"));
+    if (!it.finds.length) return wrap;
+  }
   if (!it.finds.length) { wrap.append(el("p", "Nothing only shown: everything on screen was also said.", "quiet")); return wrap; }
   const ul = el("ul", undefined, "finds");
-  ul.setAttribute("aria-label", "Shown, never said");
+  ul.setAttribute("aria-label", it.speech_error ? "On screen, speech not read" : "Shown, never said");
   // While searching, the finds that match come first, so every card shows why it is there
   const q = state.q.toLowerCase();
   const hits = q ? it.finds.filter(f => f.text.toLowerCase().includes(q)) : [];
@@ -155,7 +164,7 @@ function finds(it) {
   const fill = n => ul.replaceChildren(...list.slice(0, n).map(f => {
     const li = el("li"), b = el("button", undefined, "find" + (hits.includes(f) ? " hit" : ""));
     b.type = "button"; b.title = "Click to copy";
-    b.append(el("mark", f.text, "jn-mark"), el("span", " (copy)", "jn-sr"));
+    b.append(it.speech_error ? el("span", f.text) : el("mark", f.text, "jn-mark"), el("span", " (copy)", "jn-sr"));
     b.addEventListener("click", () => copy(f.text, ": " + f.text));
     li.append(b); return li;
   }));
@@ -165,7 +174,7 @@ function finds(it) {
     const set = open => {
       fill(open ? list.length : base);
       more.setAttribute("aria-expanded", String(open));
-      label(more, open ? "Show fewer" : "+" + (it.finds.length - base) + " more shown, never said");
+      label(more, open ? "Show fewer" : "+" + (it.finds.length - base) + (it.speech_error ? " more on screen" : " more shown, never said"));
     };
     more.addEventListener("click", () => {
       const open = !expanded.has(it.id);
@@ -213,6 +222,19 @@ function actions(it, isRead) {
     s.href = it.url; s.target = "_blank"; s.rel = "noopener noreferrer";
     s.append(el("span", "Open original", "jn-button__label"));
     foot.append(s);
+  }
+  if (it.speech_error) {
+    const again = button("Read again", "jn-button--quiet jn-button--small",
+                         {"data-key": "again-" + it.id, "aria-label": "Read again: " + (it.title || "this video")});
+    again.addEventListener("click", async () => {
+      const r = await fetch("/api/jobs/" + it.id + "/again", {method: "POST", headers: {"X-Unsaid": "1"}}).catch(() => null);
+      if (!r?.ok) { toast("Could not put it back into the queue"); return; }
+      const next = found[found.indexOf(it) + 1] || found[found.indexOf(it) - 1];
+      setRead(it.id, false); items = items.filter(x => x.id !== it.id); draw(); toast("Back in the queue");
+      (next && document.querySelector(`[data-key="read-${next.id}"]`) || $("q")).focus();
+      document.dispatchEvent(new CustomEvent("unsaid:queued"));
+    });
+    foot.append(again);
   }
   if (it.finds.length > 1) {
     const box = el("span", undefined, "jn-copy");
