@@ -7,7 +7,9 @@ endpoints. Every hop of a redirect is checked again.
 Checking a URL before a download is not enough on its own: yt-dlp makes its own requests (API calls,
 media URLs taken from page data, redirects) and resolves host names again. So while a download runs,
 `guarded()` also checks every outgoing connection at the socket level, with the address actually
-being connected to. A configured HTTP(S) proxy stays reachable.
+being connected to. A configured HTTP(S) proxy stays reachable. Programs started meanwhile (FFmpeg) open
+their own connections, which no hook in this process sees, so they may work on local files only: a
+program that is handed a network address is not started.
 
 Limit: with HTTP(S)_PROXY set, the socket guard only sees the connection to the proxy, so the hosts
 yt-dlp reaches through it (redirects, media links) are not checked at the socket level. The link
@@ -25,6 +27,7 @@ import hashlib
 import http.client
 import ipaddress
 import os
+import re
 import socket
 import sys
 import threading
@@ -32,6 +35,7 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import NoReturn
 from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36"
@@ -208,7 +212,10 @@ def content_type(url: str, timeout: float = 15) -> str:
 
 _guard_depth = 0
 _hook_installed = False
-_blocked: list[str] = []
+_blocked: list[str] = []  # why something was refused, first reason first
+
+# http://…, rtmp://…, and FFmpeg's nested forms such as crypto+https://… or concat:http://…; not file:///…
+_NETWORK_ARG = re.compile(r"(?!file:)[a-z][\w+.\-:,]*://", re.IGNORECASE)
 
 
 def _proxy_ips() -> set[str]:
@@ -224,8 +231,27 @@ def _proxy_ips() -> set[str]:
     return ips
 
 
+def _refuse(why: str) -> NoReturn:
+    _blocked.append(why)
+    raise UnsafeURL(why)
+
+
+def _check_program(args: tuple) -> None:
+    command = args[1]
+    if isinstance(command, (str, bytes, os.PathLike)):  # one string: Windows, or a shell
+        words = os.fsdecode(command).replace('"', " ").replace("'", " ").split()
+    else:
+        words = [os.fsdecode(x) for x in command]
+    if any(_NETWORK_ARG.match(w) for w in words):
+        _refuse("this video could only be loaded by a separate program, whose connections unsaid cannot check")
+
+
 def _audit(event: str, args: tuple) -> None:
-    if event != "socket.connect" or _guard_depth == 0:
+    if _guard_depth == 0:
+        return
+    if event == "subprocess.Popen":
+        _check_program(args)
+    if event != "socket.connect":
         return
     address = args[1]
     if not (isinstance(address, tuple) and address and isinstance(address[0], str)):
@@ -237,13 +263,13 @@ def _audit(event: str, args: tuple) -> None:
         return  # not an IP address
     if public or ip in _proxy_ips():
         return
-    _blocked.append(ip)
-    raise UnsafeURL(f"a connection to the private or local address {ip} was refused")
+    _refuse(f"a connection to the private or local address {ip} was refused")
 
 
 @contextlib.contextmanager
 def guarded() -> Iterator[None]:
-    """Refuses every connection to a private or local address inside this block, whoever opens it.
+    """Refuses every connection to a private or local address inside this block, whoever opens it, and
+    every program that is started with a network address.
 
     Raises UnsafeURL at the end if a connection was refused, even when the caller (yt-dlp) wrapped
     the original error into its own exception."""
@@ -262,7 +288,7 @@ def guarded() -> Iterator[None]:
         raise
     except Exception as ex:
         if _blocked:
-            raise UnsafeURL(f"a connection to the private or local address {_blocked[0]} was refused") from ex
+            raise UnsafeURL(_blocked[0]) from ex
         raise
     finally:
         _guard_depth -= 1

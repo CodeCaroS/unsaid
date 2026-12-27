@@ -593,3 +593,30 @@ def test_inbox_rate_limits(inbox):
 def test_inbox_unknown_host_refused(inbox, monkeypatch):
     c = TestClient(app(), base_url="http://attacker.example")
     assert c.post("/api/inbox", json={"url": "https://a.example/1"}, headers=BEARER).status_code == 421
+
+
+def test_a_video_without_its_speech_is_marked_and_can_be_read_again(client, tmp_path):
+    _done_job(tmp_path, ["Canva"], [{"text": "Canva", "kind": "text", "start": 1.0}])
+    assert client.get("/api/library").json()["items"][0]["speech_error"] is None
+    assert client.post("/api/jobs/1/again", headers=H).status_code == 409  # nothing was wrong with it
+    web._info_cache.clear()
+    res = tmp_path / "out" / "r1.json"
+    d = json.loads(res.read_text())
+    d["meta"]["transcript_error"] = "OSError: no connection"
+    res.write_text(json.dumps(d))
+    assert client.get("/api/library").json()["items"][0]["speech_error"] == "OSError: no connection"
+    # results from before the change still carry the old heading
+    (tmp_path / "out" / "r1.md").write_text("# r1\n\n> No transcript: x\n\n## Only on screen\n\n- Canva\n")
+    page = client.get("/results/1").text
+    assert "Only on screen" not in page and "Speech not read" in page and '<mark class="jn-mark">Canva' not in page
+    assert client.post("/api/jobs/1/again").status_code == 403
+    assert client.post("/api/jobs/1/again", headers=H).status_code == 200
+    assert client.get("/api/library").json()["items"] == []
+    assert client.get("/api/status").json()["counts"]["pending"] == 1
+    assert client.post("/api/jobs/1/again", headers=H).status_code == 409
+    # read again under the same name: the page shows the new result, not the remembered one
+    del d["meta"]["transcript_error"]
+    res.write_text(json.dumps(d))
+    with jobs.Queue() as q:
+        q.update(1, state="done")
+    assert client.get("/api/library").json()["items"][0]["speech_error"] is None

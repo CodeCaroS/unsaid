@@ -39,6 +39,8 @@ function duration(s) {
 // What to do about the errors people actually run into, in plain words
 const HINTS = [
   [/private|login|log in|sign in|not available|removed|deleted|404/i, "The video is private, deleted or not reachable without logging in."],
+  [/^Refused: livestreams/i, "A livestream has no end. Once the recording is online, add its link."],
+  [/^Speech not read/i, "The speech model could not be loaded or ran out of memory. unsaid tries again by itself."],
   [/^Refused/i, "unsaid refuses this link on purpose (see the README, section Security)."],
   [/unsupported|no supported video|extractor/i, "The site changed or is not supported. Updating yt-dlp often helps (see Troubleshooting in the README)."],
   [/memory|killed|MemoryError/i, "The worker ran out of memory. Give Docker more memory or use a smaller model."],
@@ -259,6 +261,7 @@ $("retry").addEventListener("click", async () => {
   catch (e) { say(e.message, "error"); }
 });
 
+document.addEventListener("unsaid:queued", () => refresh());  // sent by library.js: "Read again"
 refresh();
 // Nobody looks at a tab in the background: ask again once it is back
 setInterval(() => { if (!document.hidden) refresh(); }, 4000);

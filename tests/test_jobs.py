@@ -384,3 +384,93 @@ def test_final_failure_frees_the_content_key(q, tmp_path, monkeypatch):
     q.add(["https://www.tiktok.com/@b/video/42"])
     assert q.remember_key(2, "tiktok:42")  # the other link to the same video is not a duplicate
     assert q.reopen(1) and q.get(1).state == "pending" and not q.reopen(1)
+
+
+@pytest.mark.parametrize("live", [{"is_live": True}, {"live_status": "is_live"}, {"live_status": "is_upcoming"}])
+def test_a_livestream_is_refused_and_the_next_job_starts(q, fake_ytdlp, tmp_path, monkeypatch, live):
+    """#53: a stream has no length, so it was recorded without end."""
+    monkeypatch.setattr(jobs, "check_url", lambda url: url)
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    _FakeYDL.info = {"id": "1", "extractor_key": "Twitch", **live}
+    ok = tmp_path / "ok.png"
+    ok.write_bytes(b"x")
+    q.add(["https://www.twitch.tv/x", str(ok)])
+    assert jobs.work(q, tmp_path / "out") == 1
+    j = q.get(1)
+    assert (j.state, j.attempts) == ("failed", 1) and j.error.startswith("Refused: livestreams are not supported")
+    assert q.get(2).state == "done"
+
+
+def test_a_download_ends_at_the_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("UNSAID_MAX_DOWNLOAD_MB", "1")
+    (hook,) = jobs._ytdlp_options(tmp_path)["progress_hooks"]
+    hook({"filename": "v.mp4", "downloaded_bytes": 700_000})
+    hook({"filename": "v.mp4", "downloaded_bytes": 800_000})  # the same file grows
+    with pytest.raises(UnsafeURL, match="larger than 1 MB"):  # picture and sound are two files
+        hook({"filename": "a.m4a", "downloaded_bytes": 300_000})
+    monkeypatch.setattr(jobs, "DOWNLOAD_DEADLINE", -1)
+    (hook,) = jobs._ytdlp_options(tmp_path)["progress_hooks"]
+    with pytest.raises(UnsafeURL, match="took longer"):
+        hook({"filename": "v.mp4"})
+
+
+@pytest.fixture
+def no_model(monkeypatch):
+    """The speech model cannot be loaded; `state["broken"] = False` repairs it."""
+    state = {"broken": True, "calls": 0}
+
+    def transcribe(*a, **kw):
+        state["calls"] += 1
+        if state["broken"]:
+            raise OSError("We couldn't connect to 'https://huggingface.co'")
+        return [], "en"
+
+    monkeypatch.setattr("unsaid.speech.transcribe", transcribe)
+    monkeypatch.setattr("unsaid.video.read_video", lambda *a, **kw: ([_overlay("today I show five tools")], 1))
+    monkeypatch.setattr("unsaid.video.duration", lambda *a: 5.0)
+    return state
+
+
+def _overlay(text):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(text=text, start=0.0, end=4.0, confidence=0.9, y=0.5, busy=False)
+
+
+def test_failed_speech_recognition_is_tried_again(q, tmp_path, monkeypatch, no_model):
+    """#54: the model download broke, and every subtitle was shown as never said."""
+    monkeypatch.setenv("UNSAID_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(jobs, "RETRY_WAITS", (0, 0))
+    f = tmp_path / "clip.mp4"
+    f.write_bytes(b"x")
+    q.add([str(f)])
+    seen = []
+    postpone = q.postpone
+    monkeypatch.setattr(q, "postpone", lambda i, s: (seen.append((q.get(i).state, q.get(i).error)), postpone(i, s)))
+    jobs.work(q, tmp_path / "out")
+    assert len(seen) == 2 and all(s == "pending" and e.startswith("Speech not read: OSError") for s, e in seen)
+    j = q.get(1)
+    assert j.state == "done" and no_model["calls"] == jobs.MAX_ATTEMPTS  # the texts on screen are kept
+    md = Path(j.result).read_text("utf-8")
+    assert "> Speech not read" in md and "## On screen" in md and "Only on screen" not in md
+
+    no_model["broken"] = False
+    assert q.read_again(1) and not q.read_again(1)
+    jobs.work(q, tmp_path / "out")
+    md = Path(q.get(1).result).read_text("utf-8")
+    assert "Speech not read" not in md and "## Only on screen" in md
+
+
+def test_a_failed_second_reading_keeps_the_first_result(q, tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    f = tmp_path / "a.png"
+    f.write_bytes(b"x")
+    q.add([str(f)])
+    jobs.work(q, out)
+    before = q.get(1).result
+    f.unlink()
+    assert q.read_again(1)
+    jobs.work(q, out)
+    j = q.get(1)
+    assert (j.state, j.result) == ("done", before) and "FileNotFoundError" in j.error

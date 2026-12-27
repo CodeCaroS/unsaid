@@ -1,6 +1,8 @@
 """Link checks: nothing local, nothing private, only http(s)."""
 
 import socket
+import subprocess
+import sys
 
 import pytest
 
@@ -125,3 +127,37 @@ def test_guard_lets_the_configured_proxy_through(monkeypatch):
 )
 def test_ipv4_inside_ipv6_is_checked(ip, public):
     assert net._public(ip) is public
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["ffmpeg", "-y", "-i", "https://a.example/v.m3u8", "out.mp4"],
+        ["ffmpeg", "-i", "crypto+HTTPS://a.example/v.ts", "out.mp4"],
+        ["ffmpeg", "-i", "concat:http://a.example/v.ts|x.ts", "out.mp4"],
+        ["rtmpdump", "-r", "rtmp://a.example/live"],
+    ],
+)
+def test_guard_starts_no_program_with_a_network_address(command):
+    def library_call():
+        try:
+            subprocess.Popen(command)
+        except Exception as ex:
+            raise RuntimeError("download failed") from ex
+
+    with pytest.raises(UnsafeURL, match="separate program"), net.guarded():
+        library_call()
+
+
+def test_guard_lets_programs_work_on_local_files():
+    local = ["-i", "file:/tmp/a.mp4", "-metadata", "comment=https://a.example/", "file:///tmp/b.mp4"]
+    with net.guarded():
+        assert subprocess.run([sys.executable, "-c", "", *local], check=False).returncode == 0
+    assert subprocess.run([sys.executable, "-c", "", "https://a.example/"], check=False).returncode == 0  # idle outside
+
+
+def test_a_command_given_as_one_string_is_checked_too():
+    """Windows hands the audit hook one string."""
+    with pytest.raises(UnsafeURL):
+        net._check_program(("ffmpeg.exe", 'ffmpeg -i "https://a.example/v.m3u8" out.mp4', None, None))
+    net._check_program(("ffmpeg.exe", 'ffmpeg -i "file:C:/a b.mp4" out.mp4', None, None))

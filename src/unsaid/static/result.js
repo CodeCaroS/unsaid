@@ -57,16 +57,18 @@ async function draw() {
   if (r.kind !== "video" || !r.duration) return;
   place();
   const dur = r.duration;
-  const only = new Set(r.only_on_screen);
+  // Speech recognition failed: nothing is known to be unsaid, so nothing goes into the last lane
+  const unheard = Boolean(r.meta?.transcript_error);
+  const only = new Set(unheard ? [] : r.only_on_screen);
   const clip = s => ({start: Math.min(s.start, dur), end: Math.min(s.end ?? s.start, dur), text: s.text});  // OCR can see a frame just past the end
   const said = r.segments.map(clip);
   // Busy lines (screen recordings, pages) are left out, unless they are a find: a silent screen recording
   // can consist of nothing else, and its finds belong on the timeline
-  const seen = r.screen_texts.filter(s => s.start != null && (!s.busy || only.has(s.text)));
+  const seen = r.screen_texts.filter(s => s.start != null && (!s.busy || r.only_on_screen.includes(s.text)));
   const onlyShown = seen.filter(s => only.has(s.text)).map(clip);
   const shown = seen.filter(s => !only.has(s.text)).map(clip);
   if (!said.length && !seen.length) {
-    lanes.append(el("p", "No timeline for this video: nothing was said, and nothing shown has a time.", "quiet"));
+    lanes.append(el("p", "No timeline for this video: " + (unheard ? "its speech was not read" : "nothing was said") + ", and nothing shown has a time.", "quiet"));
     lanes.hidden = false;
     return;
   }
@@ -82,7 +84,7 @@ async function draw() {
     if (b) { caption.textContent = b.dataset.text; caption.classList.toggle("only", b.classList.contains("jn-timeline__block--marker")); }
   };
   box.addEventListener("focusin", show); box.addEventListener("click", show); box.addEventListener("mouseover", show);
-  const note = el("p", "Shown: on screen and also said (subtitles), or only briefly or on a page in the video. " +
+  const note = el("p", unheard ? "The speech of this video was not read, so anything shown may also have been said." : "Shown: on screen and also said (subtitles), or only briefly or on a page in the video. " +
     "The same content is listed below as text: what was only shown, with times, and the transcript.", "quiet small");
   lanes.append(box, caption, note);
   lanes.hidden = false;

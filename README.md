@@ -185,7 +185,7 @@ Copy `.env.example` to `.env`, change what you need, and run `docker compose up 
 | `UNSAID_PASSWORD` | empty | password for the web UI (any user name) |
 | `UNSAID_ALLOWED_HOSTS` | empty | only download from these sites, e.g. `tiktok.com,youtube.com,youtu.be` |
 | `UNSAID_MAX_DOWNLOAD_MB` | `500` | largest file that is downloaded |
-| `UNSAID_MAX_DURATION` | `3600` | longest video in seconds |
+| `UNSAID_MAX_DURATION` | `3600` | longest video in seconds; livestreams are refused |
 | `UNSAID_ALLOW_GENERIC` | `0` | `1` also downloads direct media links from sites yt-dlp has no extractor for |
 | `UNSAID_KEEP_MEDIA` | `0` | `1` keeps downloaded videos after processing. By default they are deleted once the result is written. |
 | `UNSAID_ALLOW_PRIVATE` | `0` | `1` allows links into your own network, e.g. a NAS (only if you trust everyone who can add links) |
@@ -200,7 +200,7 @@ unsaid is built to run on a personal computer and to handle links it did not cho
 - **Only reachable from your computer.** The UI is published on `127.0.0.1` and answers only to `localhost`, which also blocks DNS-rebinding attacks from websites you visit.
 - **No cross-site requests.** Every change needs a header that other websites cannot send without permission, and unsaid never grants that permission. The phone inbox is the one exception: it needs its token instead, which other websites cannot send either, and it can only add links. A strict Content Security Policy, `X-Frame-Options: DENY` and `nosniff` are set on every response, also on refused ones. Trusted Types are on, so no script can turn text into HTML.
 - **Passwords can't be guessed quickly.** After 10 wrong passwords within a minute, new sign-ins have to wait, also with the right password. A browser that was signed in before (it holds a cookie) carries on, until unsaid is restarted. When the UI starts, its log (`docker compose logs web`) warns if it answers to other host names without a password, or if the password is shorter than 15 characters.
-- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. (Behind an HTTP proxy, set with `HTTPS_PROXY`, unsaid only sees the connection to the proxy; the proxy then has to refuse private addresses itself.) Only sites with a yt-dlp extractor are allowed. Playlists and channels are refused, and downloads are capped in size and length.
+- **Links can't reach your network.** Before anything is downloaded, the host is resolved and refused if it points to localhost, a private range or a cloud metadata address. While a download runs, every connection is checked again at the moment it is opened, including the ones yt-dlp makes on its own (API calls, media links, redirects), so a host that changes its DNS answer cannot slip through. (Behind an HTTP proxy, set with `HTTPS_PROXY`, unsaid only sees the connection to the proxy; the proxy then has to refuse private addresses itself.) Only sites with a yt-dlp extractor are allowed. Playlists, channels and livestreams are refused, and downloads are capped in size, length and time. FFmpeg may only join files that are already downloaded; a video that FFmpeg would have to load from the network itself is refused.
 - **Uploads stay in their folder.** File names are cleaned, only images, videos, audio and PDFs are accepted, and each file is limited to 1 GB. Uploads that do not fit on the disk are refused before they are read. Results are always shown escaped.
 - **Media files can't point elsewhere.** FFmpeg may open only real video and sound files, so a playlist renamed to `clip.mp4` cannot make it read other files or addresses. Images above 210 megapixels are refused before they are decoded.
 - **Locked-down containers.** They run as an unprivileged user on a read-only file system with all Linux capabilities dropped, `no-new-privileges`, and limits on memory and processes. The web container can only read the results.
@@ -220,7 +220,7 @@ How to report a vulnerability is described in [SECURITY.md](SECURITY.md).
 | "Refused: … private or local address" | Intended: links into your own network are blocked. Set `UNSAID_ALLOW_PRIVATE=1` only if you trust everyone who can add links. |
 | The worker restarts or stops mid-video | It ran out of memory. Give Docker more memory, or use `UNSAID_MODEL=small`. After three such stops the video is marked as failed and the queue goes on; press *Retry failed* once there is more memory. |
 | "Too many wrong passwords" | Wait a minute, then sign in again. |
-| Videos without speech show "No transcript" | Expected. Without an audio track only the screen text is read. |
+| A card says "Speech not read" | Speech recognition failed three times, most often because the speech model (1.5 GB, loaded once) could not be downloaded or the memory ran out. Its texts are not marked, because nobody knows whether they were said. Check the connection, the disk space and `docker compose logs worker`, then press *Read again* on the card. Videos without a sound track are not affected. |
 | Results are missing in `./results` on Linux | The folder must belong to user 10001: `sudo chown 10001 results`. |
 
 ## Without Docker
@@ -293,7 +293,7 @@ Safety: PDFs are read in a separate process with a time limit and, on Linux, a m
 | `transcript` | everything that is said |
 | `segments[]` | `start`, `end`, `text` |
 | `screen_texts[]` | `text`, `start`/`end` (video, seconds), `image` (slides), `y` (0 top, 1 bottom), `confidence`, `kind` (`text`, `handle`, `hashtag`, `link`), `spoken`, `match` (0–100), `busy` |
-| `only_on_screen[]` | screen texts that are not spoken, without @handles and duplicates |
+| `only_on_screen[]` | screen texts that are not spoken, without @handles and duplicates. With `meta.transcript_error` the speech is unknown, so these are simply the texts on screen |
 | `timeline[]` | `t`, `source` (`speech`/`screen`), `text`, sorted by time, burned-in subtitles removed |
 | `meta` | run time, model, `frames_read`, `transcript_error` if speech recognition failed, `url`, `description`, `channel` (who posted it) |
 

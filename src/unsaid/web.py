@@ -123,6 +123,7 @@ def _read(j: Job) -> dict:
         "kind": None,
         "duration": None,
         "pages": None,
+        "speech_error": None,
     }
     if not j.result:
         return empty
@@ -148,6 +149,8 @@ def _read(j: Job) -> dict:
         "kind": d.get("kind"),
         "duration": duration if isinstance(duration, int | float) else None,
         "pages": meta.get("page_count") if isinstance(meta.get("page_count"), int) else None,
+        # Speech recognition failed: the finds are texts on screen, and nobody knows whether they were said
+        "speech_error": str(meta["transcript_error"]) if meta.get("transcript_error") else None,
     }
 
 
@@ -164,9 +167,13 @@ def _estimate(q: Queue, counts: dict[str, int]) -> int | None:
     return round(sum(times) / len(times) * left)
 
 
+def _info_key(j: Job) -> tuple:
+    return (j.id, j.state, j.media, j.result)
+
+
 def _info(j: Job) -> dict:
     """Title and finds of a job, read from disk once per state."""
-    k = (j.id, j.state, j.media, j.result)
+    k = _info_key(j)
     if k not in _info_cache:
         if len(_info_cache) > 10_000:
             _info_cache.clear()
@@ -670,6 +677,7 @@ def app() -> FastAPI:
                     "pages": info["pages"],
                     "finds": info["finds"],
                     "thumb": info["thumb"],
+                    "speech_error": info["speech_error"],
                 }
             )
         response = JSONResponse({"items": items})
@@ -844,6 +852,15 @@ def app() -> FastAPI:
     def retry(q: Queue = Depends(queue)):
         return {"reopened": q.retry()}
 
+    @api.post("/api/jobs/{i:int}/again")
+    def again(i: int, q: Queue = Depends(queue)):
+        """Reads a finished video once more whose speech could not be read. The old result stays until then."""
+        j = q.get(i)
+        if j is None or j.state != "done" or not _info(j)["speech_error"] or not q.read_again(i):
+            raise HTTPException(409, "Only finished videos whose speech was not read can be read again")
+        _info_cache.pop(_info_key(j), None)  # the new result has the same name
+        return {"ok": True}
+
     @api.delete("/api/jobs/{i:int}")
     def remove(i: int, q: Queue = Depends(queue)):
         j = q.get(i)
@@ -855,6 +872,10 @@ def app() -> FastAPI:
     @api.get("/results/{i:int}", response_class=HTMLResponse)
     def result(j: Job = Depends(job)):
         md = _result_file(j, ".md").read_text("utf-8")
+        if _info(j)["speech_error"]:  # results written before 27 December 2026 still have the other heading
+            md = md.replace("\n## Only on screen\n", "\n## On screen\n", 1).replace(
+                "\n> No transcript: ", "\n> Speech not read: "
+            )
         page = _asset("result.html")
         return page.replace("__ID__", str(j.id)).replace("__MD__", render_markdown(md, _info(j)["title"]))
 
