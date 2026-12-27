@@ -38,7 +38,17 @@ from typing import ClassVar
 from urllib.parse import urlsplit
 
 from .core import IMAGE
-from .net import HostNotResolved, UnsafeURL, check_url, content_type, fetch_file, guarded, online, open_url
+from .net import (
+    HostNotResolved,
+    UnsafeURL,
+    check_url,
+    content_type,
+    fetch_file,
+    guarded,
+    looks_offline,
+    online,
+    open_url,
+)
 from .pdf import PDFError, looks_like_pdf
 
 STATES = ("pending", "running", "done", "failed", "duplicate")
@@ -105,7 +115,7 @@ class Queue:
         )
         have = {r[1] for r in self.con.execute("PRAGMA table_info(jobs)")}
         # Added later. With a default, a worker that still runs the older version keeps working.
-        # twin: the key of the content another job already had, for duplicates
+        # twin: the key a job does not have (any more): another job had it (duplicates), or it was given up (failed)
         columns = (
             ("not_before", "REAL NOT NULL DEFAULT 0"),
             ("crashes", "INTEGER NOT NULL DEFAULT 0"),
@@ -248,7 +258,7 @@ class Queue:
         """Puts failed and duplicate jobs back into the queue, at the end."""
         now = time.time()
         return self.con.execute(
-            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, twin = NULL, not_before = 0, "
+            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, not_before = 0, "
             f"crashes = 0, position = ?, updated = ? WHERE state IN ('failed', 'duplicate') AND ({where})",
             (now, now, *args),
         ).rowcount
@@ -257,6 +267,12 @@ class Queue:
         """The job that had this content is gone: the other links to it get their turn."""
         if key:
             self._reopen("state = 'duplicate' AND twin = ?", key)
+
+    def claim_again(self, i: int) -> None:
+        """Before a download is read that is still there from a failed job: another link may have had its turn."""
+        (key,) = self.con.execute("SELECT ifnull(key, twin) FROM jobs WHERE id = ?", (i,)).fetchone()
+        if key and not self.remember_key(i, key):
+            raise Duplicate(key)
 
     def _key(self, i: int) -> str | None:
         r = self.con.execute("SELECT key FROM jobs WHERE id = ?", (i,)).fetchone()
@@ -329,6 +345,7 @@ class Queue:
             with self._transaction():
                 key = self._key(i)
                 self.update(i, state="failed", error=error[:500], key=None)
+                self.con.execute("UPDATE jobs SET twin = ifnull(?, twin) WHERE id = ?", (key, i))
                 self._reopen_twins(key)
 
     def retry(self) -> int:
@@ -343,12 +360,13 @@ class Queue:
         self.con.execute("UPDATE jobs SET position = ?, not_before = ? WHERE id = ?", (now, now + seconds, i))
 
     def offline(self, i: int, error: str) -> None:
-        """No network: this was no attempt. All links wait in their order, while files are still read."""
+        """No network: this was no attempt. All links wait, while files are still read. This one goes behind the
+        others, so it cannot keep them from being tried."""
         with self._transaction():
             self.con.execute(
-                "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0), error = ?, updated = ? "
-                "WHERE id = ?",
-                (error[:500], time.time(), i),
+                "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0), error = ?, position = ?, "
+                "updated = ? WHERE id = ?",
+                (error[:500], time.time(), time.time(), i),
             )
             self.con.execute(
                 "UPDATE jobs SET not_before = MAX(not_before, ?) WHERE state = 'pending' AND input LIKE 'http%://%'",
@@ -715,7 +733,8 @@ def drop_upload(source: Path) -> None:
     if own.is_dir():
         shutil.rmtree(own, ignore_errors=True)
     else:
-        own.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # gone, or locked by another program
+            own.unlink()
     if own.parent != uploads:
         with contextlib.suppress(OSError):  # not empty yet, or already gone
             own.parent.rmdir()
@@ -750,6 +769,7 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
         try:
             if is_link:
                 if j.media and Path(j.media).exists():
+                    q.claim_again(j.id)
                     source = Path(j.media)
                 else:
                     claim = functools.partial(q.remember_key, j.id)
@@ -783,7 +803,8 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             _drop_media(media_root, j.id)
             print("    already queued (other link, same content), nothing downloaded", file=sys.stderr)
         except KeyboardInterrupt:
-            q.update(j.id, state="pending", attempts=j.attempts - 1)  # stopped on purpose: does not count
+            if q.get(j.id).state == "running":
+                q.update(j.id, state="pending", attempts=j.attempts - 1)  # stopped on purpose: does not count
             raise
         except UnsafeURL as ex:
             # Not worth retrying: the link itself is refused
@@ -796,7 +817,7 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             _drop_media(media_root, j.id)
             print(f"    PDF not read: {ex}", file=sys.stderr)
         except Exception as ex:  # noqa: BLE001
-            if is_link and source is None and not online():
+            if is_link and source is None and looks_offline(ex) and not online():
                 q.offline(j.id, f"No network: {ex}")
                 print(f"    no network, trying again in {OFFLINE_WAIT} s: {ex}", file=sys.stderr)
                 continue

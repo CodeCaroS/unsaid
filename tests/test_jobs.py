@@ -618,3 +618,60 @@ def test_drop_upload_touches_nothing_else(tmp_path):
     for p in (f, jobs.upload_dir(), jobs.upload_dir() / ".." / ".." / "mine" / "clip.mp4", jobs.upload_dir() / "gone"):
         jobs.drop_upload(p)
     assert f.exists() and jobs.upload_dir().exists()
+
+
+def test_a_dead_link_does_not_wait_for_the_network(q, tmp_path, monkeypatch):
+    """A server on the local network answers while names on the internet do not resolve."""
+
+    def download(url, target, claim=None):
+        if url.endswith("/dead"):
+            raise RuntimeError("HTTP Error 404: Not Found")
+        return _fetch(url, target, claim)
+
+    monkeypatch.setattr(jobs, "download", download)
+    monkeypatch.setattr(jobs, "online", lambda: False)
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    q.add(["http://nas/dead", "http://nas/good"])
+    assert jobs.work(q, tmp_path / "out") == 1
+    assert (q.get(1).state, q.get(1).attempts, q.get(2).state) == ("failed", 3, "done")
+
+
+def test_offline_puts_the_link_behind_the_others(q):
+    q.add(["https://x/1", "https://x/2"])
+    q.next()
+    q.offline(1, "No network")
+    q.con.execute("UPDATE jobs SET not_before = 0")
+    assert q.next().id == 2
+
+
+def test_a_kept_download_is_not_read_twice(q, tmp_path, monkeypatch):
+    broken = {"on": True}
+
+    def read(p, **kw):
+        if broken["on"] and Path(p).parent.name == "1":
+            raise RuntimeError("broken")
+        return _result(str(p))
+
+    monkeypatch.setattr(jobs, "download", lambda url, target, claim=None: _fetch(url, target, claim, key="yt:same"))
+    monkeypatch.setattr("unsaid.core.read", read)
+    q.add(["https://x/a", "https://x/b"])
+    jobs.work(q, tmp_path / "out")
+    assert (q.get(1).state, q.get(2).state) == ("failed", "done") and q.get(1).media
+    broken["on"] = False
+    q.add(["https://x/a"])
+    jobs.work(q, tmp_path / "out")
+    assert (q.get(1).state, q.get(2).state) == ("duplicate", "done")
+
+
+def test_a_stop_after_the_result_is_written_changes_nothing(q, tmp_path, monkeypatch):
+    def stopped(_source):
+        raise KeyboardInterrupt
+
+    f = tmp_path / "image.png"
+    f.write_bytes(b"x")
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    monkeypatch.setattr(jobs, "drop_upload", stopped)
+    q.add([str(f)])
+    with pytest.raises(KeyboardInterrupt):
+        jobs.work(q, tmp_path / "out")
+    assert q.get(1).state == "done"

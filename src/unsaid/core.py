@@ -203,6 +203,8 @@ def _audio(p: Path, sha: str, s: Settings) -> Result:
     """A voice memo or podcast: only a transcript."""
     from .speech import audio_length, has_audio
 
+    if not s.transcribe:
+        raise ValueError(f"{p.name} is only sound, and speech recognition is turned off")
     if not has_audio(str(p)):
         raise ValueError(f"No sound found in {p.name}")
     segs, language, error = _transcript(p, s)

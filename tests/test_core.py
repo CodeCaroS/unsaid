@@ -177,6 +177,11 @@ def test_a_recording_without_speech_says_so(tmp_path, monkeypatch):
     assert "> Speech not read: OSError: no model" in md and "No speech was found" not in md
 
 
+def test_a_recording_needs_speech_recognition(tmp_path):
+    with pytest.raises(ValueError, match="turned off"):
+        read(_memo(tmp_path / "memo.wav"), transcribe=False)
+
+
 def test_a_text_file_named_like_a_recording_is_refused(tmp_path):
     (tmp_path / "memo.mp3").write_text("#EXTM3U\n/etc/passwd\n")
     with pytest.raises(ValueError, match="No sound found"):

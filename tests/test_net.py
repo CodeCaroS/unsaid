@@ -219,3 +219,11 @@ def test_images_of_an_allowed_site_pass_the_list_but_not_the_address_check(monke
     _resolve_to(monkeypatch, "192.168.1.10")
     with pytest.raises(net.UnsafeURL):
         net.check_url(image, ("tiktokcdn-us.com",))
+
+
+def test_only_a_missing_network_looks_offline():
+    wrapped = RuntimeError("download failed")
+    wrapped.__cause__ = socket.gaierror(-2, "Name or service not known")
+    assert net.looks_offline(wrapped) and net.looks_offline(RuntimeError("Failed to resolve 'x' ([Errno 11001])"))
+    assert not net.looks_offline(RuntimeError("HTTP Error 404: Not Found"))
+    assert not net.looks_offline(ConnectionRefusedError(111, "Connection refused"))

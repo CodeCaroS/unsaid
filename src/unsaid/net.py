@@ -49,6 +49,20 @@ class HostNotResolved(OSError):
     """The host name has no address right now: a typo, a site that is gone, or no network at the moment."""
 
 
+_NO_NAME = re.compile(r"failed to resolve|name resolution|name or service not known|getaddrinfo|unreachable", re.I)
+
+
+def looks_offline(ex: BaseException | None) -> bool:
+    """Whether a download failed before any server answered: no name was found, or no network is there."""
+    seen: set[int] = set()
+    while ex and id(ex) not in seen:
+        seen.add(id(ex))
+        if isinstance(ex, (HostNotResolved, socket.gaierror)) or _NO_NAME.search(str(ex)):
+            return True
+        ex = ex.__cause__ or ex.__context__
+    return False
+
+
 def online() -> bool:
     """Whether host names resolve at all. Asks for names that always exist, only after a download failed."""
     for name in ("example.com", "www.tiktok.com"):
