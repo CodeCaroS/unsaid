@@ -108,6 +108,15 @@ def transcribe(
     return segments, (detected if segments else None)
 
 
+def audio_length(path: str) -> float | None:
+    import av
+
+    from .video import MEDIA_OPTIONS
+
+    with av.open(path, options=dict(MEDIA_OPTIONS)) as c:
+        return round(c.duration / av.time_base, 2) if c.duration else None
+
+
 def has_audio(path: str) -> bool:
     """False without an audio track, and for anything that is no real media file (see video.MEDIA_OPTIONS).
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed (#55): without a network every link in the queue failed within a second, marked as refused. Links now wait, use up no attempt and go on by themselves once the network is back; files are still read meanwhile. A site that does not exist fails after three attempts.
+- Fixed (#56): a sound file on its own was accepted and then failed three times. It now gives a transcript with a timeline (`kind: "audio"`), in the web UI and on the command line.
+- Fixed (#57): with `UNSAID_ALLOWED_HOSTS=tiktok.com`, photo posts failed because their images come from TikTok's image servers. The list is about the links you add.
+- Fixed (#58): a duplicate stayed a duplicate when the other link to the same video failed or was removed. It now gets its turn, and adding a failed link again tries it again.
+- Fixed (#59): a file with a very long name was refused, and every other file of the upload with it.
+- Changed (#60): an upload is deleted once its result is written, like a download. `UNSAID_KEEP_MEDIA=1` keeps it. It also stays while its speech is not read, for *Read again*. Uploads from before this version go when you remove their card.
+- Fixed (#61): links in captions were cut off at the first `&`.
 - Fixed (#53): a link to a livestream was recorded without end and blocked the queue. Livestreams are now refused at once with a clear message. Every download also ends at `UNSAID_MAX_DOWNLOAD_MB` counted while it runs, and is cut off after 2 hours.
 - Fixed (#54): when speech recognition failed (model not downloaded, memory full), the video counted as done and every subtitle was marked as never said. It is now tried again like a failed download. If it still fails, the card says *Speech not read*, marks nothing and offers *Read again* (`POST /api/jobs/{id}/again`); the Markdown says *On screen* instead of *Only on screen*. `/api/library` has a new field `speech_error`.
 - Security: while a link is downloaded, no other program may be started with a network address. FFmpeg only joins files that are already there.

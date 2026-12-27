@@ -21,6 +21,7 @@ See net.py for the host rules.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import functools
 import json
 import os
@@ -30,13 +31,14 @@ import signal
 import sqlite3
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 from urllib.parse import urlsplit
 
-from .net import UnsafeURL, check_url, content_type, fetch_file, guarded, open_url
+from .core import IMAGE
+from .net import HostNotResolved, UnsafeURL, check_url, content_type, fetch_file, guarded, online, open_url
 from .pdf import PDFError, looks_like_pdf
 
 STATES = ("pending", "running", "done", "failed", "duplicate")
@@ -46,6 +48,7 @@ CRASHED = (
     f"The worker was stopped {MAX_ATTEMPTS} times while reading this. Most likely it ran out of memory. "
     "The other videos go on without it."
 )
+OFFLINE_WAIT = 30  # seconds until the links are tried again while there is no network
 DOWNLOAD_DEADLINE = 2 * 3600  # seconds one video may take to download
 LIVESTREAM = "livestreams are not supported; add the link again once the recording is online"
 # yt-dlp has no data for these, only an error text
@@ -56,6 +59,11 @@ _TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-e
 
 def home() -> Path:
     return Path(os.environ.get("UNSAID_HOME", Path.home() / ".local" / "share" / "unsaid"))
+
+
+def upload_dir() -> Path:
+    """Files added in the web UI, one folder per upload."""
+    return home() / "uploads"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -97,11 +105,17 @@ class Queue:
         )
         have = {r[1] for r in self.con.execute("PRAGMA table_info(jobs)")}
         # Added later. With a default, a worker that still runs the older version keeps working.
-        for column, kind in (("not_before", "REAL"), ("crashes", "INTEGER")):
+        # twin: the key of the content another job already had, for duplicates
+        columns = (
+            ("not_before", "REAL NOT NULL DEFAULT 0"),
+            ("crashes", "INTEGER NOT NULL DEFAULT 0"),
+            ("twin", "TEXT"),
+        )
+        for column, kind in columns:
             if column in have:
                 continue
             try:
-                self.con.execute(f"ALTER TABLE jobs ADD COLUMN {column} {kind} NOT NULL DEFAULT 0")
+                self.con.execute(f"ALTER TABLE jobs ADD COLUMN {column} {kind}")
             except sqlite3.OperationalError as ex:
                 if "duplicate column" not in str(ex):  # web and worker started at the same moment
                     raise
@@ -116,14 +130,25 @@ class Queue:
     def __exit__(self, *exc) -> None:
         self.close()
 
+    @contextlib.contextmanager
+    def _transaction(self) -> Iterator[None]:
+        self.con.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            self.con.execute("COMMIT")
+        except BaseException:
+            self.con.execute("ROLLBACK")
+            raise
+
     # ------------------------------------------------------------ fill and read
 
     def add(self, inputs: list[str]) -> tuple[int, int]:
-        """Adds links or file paths. Returns (new, already queued)."""
+        """Adds links or file paths. Returns (new, already queued).
+
+        A link that failed before counts as new and is tried again; so does a duplicate whose other link is gone."""
         new = 0
         given = [x.strip() for x in inputs if x.strip()]
-        self.con.execute("BEGIN IMMEDIATE")  # one commit for the whole batch, not one per link
-        try:
+        with self._transaction():  # one commit for the whole batch, not one per link
             for x in given:
                 if not x.startswith(("http://", "https://")):
                     x = str(Path(x).expanduser().resolve())
@@ -132,11 +157,11 @@ class Queue:
                     "INSERT OR IGNORE INTO jobs (input, position, created, updated) VALUES (?, ?, ?, ?)",
                     (x, now, now, now),
                 )
-                new += cur.rowcount
-            self.con.execute("COMMIT")
-        except BaseException:
-            self.con.execute("ROLLBACK")
-            raise
+                new += cur.rowcount or self._reopen(
+                    "input = ? AND (state = 'failed' OR (state = 'duplicate' AND NOT EXISTS "
+                    "(SELECT 1 FROM jobs AS other WHERE other.key = jobs.twin)))",
+                    x,
+                )
         return new, len(given) - new
 
     _COLS: ClassVar[str] = "id, input, state, attempts, media, result, error"
@@ -210,6 +235,33 @@ class Queue:
         except sqlite3.IntegrityError:
             return False
 
+    def mark_duplicate(self, i: int, key: str) -> None:
+        """Another job has this content. If that job is gone by now, this one is tried again instead."""
+        with self._transaction():
+            self.con.execute(
+                "UPDATE jobs SET twin = ?, error = NULL, updated = ?, state = "
+                "CASE WHEN EXISTS (SELECT 1 FROM jobs WHERE key = ?) THEN 'duplicate' ELSE 'pending' END WHERE id = ?",
+                (key, time.time(), key, i),
+            )
+
+    def _reopen(self, where: str, *args) -> int:
+        """Puts failed and duplicate jobs back into the queue, at the end."""
+        now = time.time()
+        return self.con.execute(
+            "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, twin = NULL, not_before = 0, "
+            f"crashes = 0, position = ?, updated = ? WHERE state IN ('failed', 'duplicate') AND ({where})",
+            (now, now, *args),
+        ).rowcount
+
+    def _reopen_twins(self, key: str | None) -> None:
+        """The job that had this content is gone: the other links to it get their turn."""
+        if key:
+            self._reopen("state = 'duplicate' AND twin = ?", key)
+
+    def _key(self, i: int) -> str | None:
+        r = self.con.execute("SELECT key FROM jobs WHERE id = ?", (i,)).fetchone()
+        return r[0] if r else None
+
     def recover(self) -> int:
         """Reopens jobs left running by a worker that was killed, behind the others.
 
@@ -237,19 +289,16 @@ class Queue:
 
     def remove(self, i: int) -> bool:
         """Deletes a job that is not running. Result files stay where they are."""
-        return self.con.execute("DELETE FROM jobs WHERE id = ? AND state != 'running'", (i,)).rowcount == 1
+        with self._transaction():
+            key = self._key(i)
+            gone = self.con.execute("DELETE FROM jobs WHERE id = ? AND state != 'running'", (i,)).rowcount == 1
+            if gone:
+                self._reopen_twins(key)
+        return gone
 
     def reopen(self, i: int) -> bool:
         """Puts one failed or duplicate job back into the queue, at the end."""
-        return (
-            self.con.execute(
-                "UPDATE jobs SET state = 'pending', attempts = 0, error = NULL, key = NULL, not_before = 0, "
-                "crashes = 0, position = ?, updated = ? "
-                "WHERE id = ? AND state IN ('failed', 'duplicate')",
-                (time.time(), time.time(), i),
-            ).rowcount
-            == 1
-        )
+        return self._reopen("id = ?", i) == 1
 
     def read_again(self, i: int) -> bool:
         """Puts one finished job back into the queue, at the end. Its result stays until there is a new one."""
@@ -269,14 +318,18 @@ class Queue:
         return self.con.execute(sql, (i,)).rowcount == 1
 
     def fail(self, i: int, error: str) -> None:
-        """The job is over. The key is freed: another link to the same video may still work.
+        """The job is over. The key is freed: another link to the same video may still work, so those that
+        were set aside as duplicates get their turn.
 
         A job that already had a result (see read_again) keeps it and is done, as before."""
         j = self.get(i)
         if j and j.result and Path(j.result).exists():
             self.update(i, state="done", error=error[:500], media=None)
         else:
-            self.update(i, state="failed", error=error[:500], key=None)
+            with self._transaction():
+                key = self._key(i)
+                self.update(i, state="failed", error=error[:500], key=None)
+                self._reopen_twins(key)
 
     def retry(self) -> int:
         return self.con.execute(
@@ -288,6 +341,19 @@ class Queue:
         """Moves a job to the end of the queue and keeps it there for at least this long."""
         now = time.time()
         self.con.execute("UPDATE jobs SET position = ?, not_before = ? WHERE id = ?", (now, now + seconds, i))
+
+    def offline(self, i: int, error: str) -> None:
+        """No network: this was no attempt. All links wait in their order, while files are still read."""
+        with self._transaction():
+            self.con.execute(
+                "UPDATE jobs SET state = 'pending', attempts = MAX(attempts - 1, 0), error = ?, updated = ? "
+                "WHERE id = ?",
+                (error[:500], time.time(), i),
+            )
+            self.con.execute(
+                "UPDATE jobs SET not_before = MAX(not_before, ?) WHERE state = 'pending' AND input LIKE 'http%://%'",
+                (time.time() + OFFLINE_WAIT,),
+            )
 
 
 # ---------------------------------------------------------------- downloading
@@ -412,7 +478,7 @@ def _serves_pdf(url: str) -> bool:
     """Asks with HEAD (no GET to an unknown link, which could be a one-click "confirm" link)."""
     try:
         return content_type(url) == "application/pdf"
-    except UnsafeURL:
+    except (UnsafeURL, HostNotResolved):
         raise
     except Exception:  # noqa: BLE001 - any other answer: not a PDF, the link stays unsupported
         return False
@@ -483,7 +549,7 @@ def _download_photos(url: str, tid: str, target: Path) -> Path:
         last: Exception | None = None
         for q in sources:
             try:
-                _, data = open_url(q, max_bytes=30 * 1024 * 1024)
+                _, data = open_url(q, max_bytes=30 * 1024 * 1024, also=_TIKTOK_HOSTS)
                 (folder / f"{n:02d}.jpg").write_bytes(data)
                 break
             except Exception as ex:  # noqa: BLE001 - try the next mirror
@@ -514,6 +580,14 @@ def _download_photos(url: str, tid: str, target: Path) -> Path:
 
 
 # ---------------------------------------------------------------- overview
+
+
+def slides_name(folder: Path) -> str:
+    """What a slide set is called when it has no caption: how many images, and the first one. "" without images."""
+    images = sorted(f.name for f in folder.iterdir() if f.suffix.lower() in IMAGE)
+    if len(images) > 1:
+        return f"Slide set · {len(images)} images ({images[0]} …)"
+    return images[0] if images else ""
 
 
 def title(j: Job) -> str:
@@ -631,6 +705,22 @@ def _drop_media(media_root: Path, i: int) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def drop_upload(source: Path) -> None:
+    """Deletes a file or slide set that was added in the web UI, and its upload folder once that is empty.
+
+    Files anywhere else belong to the user and are never touched."""
+    uploads, own = upload_dir().resolve(), source.resolve()
+    if own == uploads or not own.is_relative_to(uploads):
+        return
+    if own.is_dir():
+        shutil.rmtree(own, ignore_errors=True)
+    else:
+        own.unlink(missing_ok=True)
+    if own.parent != uploads:
+        with contextlib.suppress(OSError):  # not empty yet, or already gone
+            own.parent.rmdir()
+
+
 def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_file: Path | None = None, **kw) -> int:
     """Processes pending jobs. Returns the number finished."""
     from .cli import summary, write_result
@@ -656,6 +746,7 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             continue
         print(f"[{j.id}] {j.input}", file=sys.stderr, flush=True)
         is_link = j.input.startswith(("http://", "https://"))
+        source = None
         try:
             if is_link:
                 if j.media and Path(j.media).exists():
@@ -676,15 +767,19 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
                 r.meta["description"] = text  # the caption is often the most complete source for tool lists
             if channel := _channel(info):
                 r.meta["channel"] = channel
+            if source.is_dir() and not is_link:
+                r.meta["title"] = slides_name(source)  # the images may be gone afterwards
             name = write_result(out, source, r, source_url=j.input if is_link else None)
             q.update(j.id, state="done", result=str(out / f"{name}.md"), error=None)
             if is_link:
                 _drop_media(media_root, j.id)  # the caption is kept in the result
                 q.update(j.id, media=None)
+            elif "transcript_error" not in r.meta and os.environ.get("UNSAID_KEEP_MEDIA") != "1":
+                drop_upload(source)  # without its speech it is needed again (see read_again)
             finished += 1
             print(f"    done: {name}.md ({summary(r)})", file=sys.stderr)
-        except Duplicate:
-            q.update(j.id, state="duplicate", error=None)
+        except Duplicate as ex:
+            q.mark_duplicate(j.id, str(ex))
             _drop_media(media_root, j.id)
             print("    already queued (other link, same content), nothing downloaded", file=sys.stderr)
         except KeyboardInterrupt:
@@ -701,6 +796,10 @@ def work(q: Queue, out: Path, watch: bool = False, pause: float = 5.0, status_fi
             _drop_media(media_root, j.id)
             print(f"    PDF not read: {ex}", file=sys.stderr)
         except Exception as ex:  # noqa: BLE001
+            if is_link and source is None and not online():
+                q.offline(j.id, f"No network: {ex}")
+                print(f"    no network, trying again in {OFFLINE_WAIT} s: {ex}", file=sys.stderr)
+                continue
             speech = isinstance(ex, SpeechNotRead)
             error = f"Speech not read: {ex}" if speech else f"{type(ex).__name__}: {ex}"
             print(f"    error ({j.attempts}/{MAX_ATTEMPTS}): {ex}", file=sys.stderr)

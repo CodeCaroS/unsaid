@@ -7,7 +7,7 @@ import pytest
 
 from unsaid import jobs
 from unsaid.core import Result
-from unsaid.net import UnsafeURL
+from unsaid.net import HostNotResolved, UnsafeURL
 
 
 @pytest.fixture
@@ -487,3 +487,134 @@ def test_reading_again_can_be_taken_back(q, tmp_path):
     assert not q.cancel_again(1) and not q.cancel_again(2)
     q.read_again(1)
     assert q.cancel_again(1) and q.get(1).state == "done" and q.get(2).state == "pending"
+
+
+# ---------------------------------------------------------------- no network, duplicates, uploads
+
+
+def _fetch(url, target, claim=None, key=None):
+    if claim and not claim(key or url):
+        raise jobs.Duplicate(key or url)
+    target.mkdir(parents=True, exist_ok=True)
+    f = target / "v.mp4"
+    f.write_bytes(b"x")
+    return f, key or url
+
+
+def test_links_wait_while_there_is_no_network(q, tmp_path, monkeypatch):
+    network = {"up": False}
+
+    def download(url, target, claim=None):
+        if not network["up"]:
+            raise HostNotResolved("cannot resolve x")
+        return _fetch(url, target, claim)
+
+    pauses = []
+
+    def sleep(s):
+        pauses.append(s)
+        waiting = q.jobs("pending")
+        assert len(waiting) == 200 and all(j.attempts == 0 for j in waiting)
+        assert waiting[0].error.startswith("No network") and q.counts()["done"] == 1  # the file did not wait
+        network["up"] = len(pauses) == 3
+        q.con.execute("UPDATE jobs SET not_before = 0")
+
+    monkeypatch.setattr(jobs, "download", download)
+    monkeypatch.setattr(jobs, "online", lambda: network["up"])
+    monkeypatch.setattr(jobs.time, "sleep", sleep)
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    f = tmp_path / "own.mp4"
+    f.write_bytes(b"x")
+    q.add([f"https://x/{n}" for n in range(200)] + [str(f)])
+    assert jobs.work(q, tmp_path / "out") == 201
+    assert len(pauses) == 3 and all(p > 0 for p in pauses)
+    assert q.get(1).error is None
+
+
+def test_a_site_that_does_not_exist_fails_after_three_attempts(q, tmp_path, monkeypatch):
+    def download(url, target, claim=None):
+        raise HostNotResolved("cannot resolve typo.example")
+
+    monkeypatch.setattr(jobs, "download", download)
+    q.add(["https://typo.example/1"])
+    jobs.work(q, tmp_path / "out")
+    j = q.get(1)
+    assert (j.state, j.attempts) == ("failed", 3) and "cannot resolve" in j.error and "Refused" not in j.error
+
+
+def test_duplicates_get_their_turn_when_the_other_link_fails(q, tmp_path, monkeypatch):
+    def download(url, target, claim=None):
+        r = _fetch(url, target, claim, key="tiktok:1")
+        if url.endswith("/a"):
+            raise RuntimeError("gone")
+        return r
+
+    monkeypatch.setattr(jobs, "download", download)
+    monkeypatch.setattr("unsaid.core.read", lambda p, **kw: _result(str(p)))
+    q.add(["https://x/a", "https://x/b", "https://x/c"])
+    jobs.work(q, tmp_path / "out")
+    assert [q.get(i).state for i in (1, 2, 3)] == ["failed", "done", "duplicate"]
+    # the same when it is removed from the library
+    assert q.remove(2) and q.get(3).state == "pending"
+    jobs.work(q, tmp_path / "out")
+    assert q.get(3).state == "done"
+
+
+def test_adding_a_link_again_revives_it_only_when_nothing_else_covers_it(q):
+    q.add(["https://x/a", "https://x/b"])
+    q.remember_key(1, "tiktok:1")
+    q.mark_duplicate(2, "tiktok:1")
+    assert q.add(["https://x/b"]) == (0, 1) and q.get(2).state == "duplicate"
+    q.con.execute("UPDATE jobs SET twin = NULL WHERE id = 2")  # from before the key was remembered
+    assert q.add(["https://x/b", "https://x/b"]) == (1, 1) and q.get(2).state == "pending"
+    q.fail(1, "gone")
+    assert q.add(["https://x/a"]) == (1, 0) and (q.get(1).state, q.get(1).error) == ("pending", None)
+
+
+def test_a_duplicate_of_a_job_that_was_just_removed_is_tried_again(q):
+    q.add(["https://x/b"])
+    q.next()
+    q.mark_duplicate(1, "tiktok:1")
+    assert q.get(1).state == "pending"
+
+
+def test_uploads_go_once_they_are_read(q, tmp_path, monkeypatch):
+    folder = jobs.upload_dir() / "20261227-1"
+    slides = jobs.upload_dir() / "20261227-2"
+    folder.mkdir(parents=True)
+    slides.mkdir()
+    own = tmp_path / "own.mp4"
+    files = [folder / "a.mp4", folder / "silent.mp4", slides / "1.png", slides / "2.png", own]
+    for f in files:
+        f.write_bytes(b"x")
+
+    def read(p, **kw):
+        r = _result(str(p))
+        r.sha256 = Path(p).stem.ljust(64, "0")
+        if Path(p).name == "silent.mp4":
+            r.meta["transcript_error"] = "no model"
+        return r
+
+    monkeypatch.setattr("unsaid.core.read", read)
+    q.add([str(f) for f in (files[0], files[1], slides, own)])
+    jobs.work(q, tmp_path / "out")
+    assert q.counts()["done"] == 4 and own.exists()
+    assert [p.name for p in jobs.upload_dir().rglob("*")] == ["20261227-1", "silent.mp4"]  # needed for "Read again"
+    assert jobs.title(q.get(3)) == "Slide set · 2 images (1.png …)"
+
+    monkeypatch.setenv("UNSAID_KEEP_MEDIA", "1")
+    folder.mkdir(exist_ok=True)
+    files[0].write_bytes(b"x")
+    q.update(1, state="pending")
+    jobs.work(q, tmp_path / "out")
+    assert files[0].exists()
+
+
+def test_drop_upload_touches_nothing_else(tmp_path):
+    f = tmp_path / "mine" / "clip.mp4"
+    f.parent.mkdir()
+    f.write_bytes(b"x")
+    jobs.upload_dir().mkdir(parents=True)
+    for p in (f, jobs.upload_dir(), jobs.upload_dir() / ".." / ".." / "mine" / "clip.mp4", jobs.upload_dir() / "gone"):
+        jobs.drop_upload(p)
+    assert f.exists() and jobs.upload_dir().exists()

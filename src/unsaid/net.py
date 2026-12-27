@@ -16,7 +16,7 @@ yt-dlp reaches through it (redirects, media links) are not checked at the socket
 itself and every redirect unsaid follows are still checked. Use a proxy that refuses private addresses.
 
 Settings (environment variables):
-    UNSAID_ALLOWED_HOSTS     comma-separated domains; when set, only these (and their subdomains) are fetched
+    UNSAID_ALLOWED_HOSTS     comma-separated domains; when set, only links to these (and their subdomains) are fetched
     UNSAID_ALLOW_PRIVATE     "1" allows private and local addresses (only for trusted setups)
 """
 
@@ -45,6 +45,19 @@ class UnsafeURL(ValueError):
     """The link points somewhere unsaid must not go."""
 
 
+class HostNotResolved(OSError):
+    """The host name has no address right now: a typo, a site that is gone, or no network at the moment."""
+
+
+def online() -> bool:
+    """Whether host names resolve at all. Asks for names that always exist, only after a download failed."""
+    for name in ("example.com", "www.tiktok.com"):
+        with contextlib.suppress(OSError):
+            socket.getaddrinfo(name, 443, proto=socket.IPPROTO_TCP)
+            return True
+    return False
+
+
 def _allowed_hosts() -> list[str]:
     raw = os.environ.get("UNSAID_ALLOWED_HOSTS", "")
     return [h.strip().lower().lstrip(".") for h in raw.split(",") if h.strip()]
@@ -71,8 +84,11 @@ def _public(ip: str) -> bool:
     return addr.is_global and not addr.is_multicast
 
 
-def check_url(url: str) -> str:
-    """Raises UnsafeURL unless `url` is http(s) and resolves only to public addresses. Returns the URL."""
+def check_url(url: str, also: tuple[str, ...] = ()) -> str:
+    """Raises UnsafeURL unless `url` is http(s) and resolves only to public addresses. Returns the URL.
+
+    UNSAID_ALLOWED_HOSTS is about the links people add. `also` names the hosts a page of an allowed site loads
+    its files from; they pass that list, but no other check."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise UnsafeURL(f"only http and https links are supported: {url[:80]}")
@@ -82,7 +98,7 @@ def check_url(url: str) -> str:
     if not host:
         raise UnsafeURL(f"link without a host: {url[:80]}")
     allowed = _allowed_hosts()
-    if allowed and not _host_allowed(host, allowed):
+    if allowed and not _host_allowed(host, [*allowed, *also]):
         raise UnsafeURL(f"{host} is not in UNSAID_ALLOWED_HOSTS")
     if os.environ.get("UNSAID_ALLOW_PRIVATE") == "1":
         return url
@@ -93,7 +109,7 @@ def check_url(url: str) -> str:
     try:
         infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
     except socket.gaierror as ex:
-        raise UnsafeURL(f"cannot resolve {host}") from ex
+        raise HostNotResolved(f"cannot resolve {host}") from ex
     for *_rest, sockaddr in infos:
         if not _public(sockaddr[0]):
             raise UnsafeURL(f"{host} points to a private or local address")
@@ -101,19 +117,25 @@ def check_url(url: str) -> str:
 
 
 class _CheckedRedirects(urllib.request.HTTPRedirectHandler):
+    def __init__(self, also: tuple[str, ...] = ()):
+        self.also = also
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        check_url(newurl)
+        check_url(newurl, self.also)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 _opener = urllib.request.build_opener(_CheckedRedirects)
 
 
-def open_url(url: str, method: str = "GET", timeout: float = 30, max_bytes: int | None = None) -> tuple[str, bytes]:
-    """Fetches a checked URL, following only checked redirects. Returns (final URL, body)."""
-    check_url(url)
+def open_url(
+    url: str, method: str = "GET", timeout: float = 30, max_bytes: int | None = None, also: tuple[str, ...] = ()
+) -> tuple[str, bytes]:
+    """Fetches a checked URL, following only checked redirects. Returns (final URL, body). `also`: see check_url."""
+    check_url(url, also)
     req = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT})
-    with _opener.open(req, timeout=timeout) as r:
+    opener = urllib.request.build_opener(_CheckedRedirects(also)) if also else _opener
+    with opener.open(req, timeout=timeout) as r:
         if method == "HEAD":
             return r.geturl(), b""
         data = r.read(max_bytes + 1 if max_bytes else -1)

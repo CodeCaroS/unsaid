@@ -41,7 +41,7 @@ class Result:
     schema: str
     source: str
     sha256: str
-    kind: str  # "video" | "image" | "slides" | "pdf"
+    kind: str  # "video" | "audio" | "image" | "slides" | "pdf"
     duration: float | None
     language: str | None
     transcript: str
@@ -92,7 +92,7 @@ def cache_dir() -> Path:
 
 
 def read(path: str | os.PathLike, **kw) -> Result:
-    """Process a video, an image, a PDF, or a folder of photo slides (images plus an optional audio file).
+    """Process a video, a sound file, an image, a PDF, or a folder of photo slides (images plus an optional audio file).
 
     Keyword arguments are the fields of Settings: model, language, fps, transcribe, ocr, cache, force, need_speech.
     """
@@ -118,6 +118,8 @@ def read(path: str | os.PathLike, **kw) -> Result:
             kind = "image"
         elif ext in PDF:
             kind = "pdf"
+        elif ext in AUDIO:
+            kind = "audio"
         else:
             raise ValueError(f"Unsupported file type: {p.name}")
         files = [p]
@@ -141,6 +143,8 @@ def read(path: str | os.PathLike, **kw) -> Result:
         r = _slides(p, [p], None, sha, s, kind="image")
     elif kind == "pdf":
         r = _pdf(p, sha, s)
+    elif kind == "audio":
+        r = _audio(p, sha, s)
     else:
         r = _slides(p, images, audio[0] if audio else None, sha, s, kind="slides")
     r.meta.update(seconds=round(time.time() - t0, 1), version=__version__, model=s.model, fps=s.fps)
@@ -173,6 +177,8 @@ def find_media(root: Path) -> list[Path]:
             targets.append(dp)  # a subfolder of images, or images plus a sound track = one slide set
         elif images:
             targets += images  # loose images next to videos or PDFs, or in the root folder: one by one
+        if dp not in targets[-1:]:
+            targets += audio  # not the sound of a slide set: a recording of its own
     return targets
 
 
@@ -188,6 +194,19 @@ def _video(p: Path, sha: str, s: Settings) -> Result:
     screen = [_screen(x.text, x.start, x.end, x.confidence, x.y, None, segs, x.busy) for x in texts]
     r = _build(p, sha, "video", video.duration(str(p)), language, segs, screen)
     r.meta["frames_read"] = frames_read
+    if error:
+        r.meta["transcript_error"] = error
+    return r
+
+
+def _audio(p: Path, sha: str, s: Settings) -> Result:
+    """A voice memo or podcast: only a transcript."""
+    from .speech import audio_length, has_audio
+
+    if not has_audio(str(p)):
+        raise ValueError(f"No sound found in {p.name}")
+    segs, language, error = _transcript(p, s)
+    r = _build(p, sha, "audio", audio_length(str(p)), language, segs, [])
     if error:
         r.meta["transcript_error"] = error
     return r

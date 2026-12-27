@@ -12,7 +12,7 @@ let found = [], shown = PAGE;   // the cards that match the filter, and how many
 const expanded = new Set();     // cards whose finds are unfolded; kept across redraws
 let confirming = false, reloadWanted = false;  // no reload under an open "Remove?" question
 let refocus = null;             // after a filter chip is removed: the index of the chip to focus next
-const KINDS = {video: "Video", slides: "Photo post", image: "Image", pdf: "PDF"};
+const KINDS = {video: "Video", audio: "Recording", slides: "Photo post", image: "Image", pdf: "PDF"};
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 const handle = c => c === "Own files" ? c : "@" + c.replace(/^@/, "");
 
@@ -144,11 +144,12 @@ const pages = n => n === 1 ? "1 page" : n + " pages";
 function finds(it) {
   const wrap = el("div", undefined, "jn-card__body");
   if (it.kind === "pdf") { wrap.append(el("p", "PDF" + (it.pages ? " · " + pages(it.pages) : "") + ". Open it to read the text page by page.", "quiet")); return wrap; }
+  if (it.kind === "audio" && !it.speech_error) { wrap.append(el("p", "A recording. Open it to read what is said.", "quiet")); return wrap; }
   if (it.speech_error) {
     // Without the speech nothing is known to be unsaid, so no text gets the highlighter
     const note = el("p", undefined, "speech-error");
     note.append(el("span", "Speech not read", "jn-status jn-status--failed"),
-      it.finds.length ? " These texts were on screen. They may also have been said." : " No text on screen either.");
+      it.kind === "audio" ? "" : it.finds.length ? " These texts were on screen. They may also have been said." : " No text on screen either.");
     wrap.append(note);
     if (it.error && !it.error.startsWith("Speech not read")) wrap.append(el("p", "Reading it again failed: " + it.error, "speech-error"));
     if (!it.finds.length) return wrap;

@@ -38,10 +38,12 @@ function duration(s) {
 
 // What to do about the errors people actually run into, in plain words
 const HINTS = [
-  [/private|login|log in|sign in|not available|removed|deleted|404/i, "The video is private, deleted or not reachable without logging in."],
   [/^Refused: livestreams/i, "A livestream has no end. Once the recording is online, add its link."],
-  [/^Speech not read/i, "The speech model could not be loaded or ran out of memory. unsaid tries again by itself."],
   [/^Refused/i, "unsaid refuses this link on purpose (see the README, section Security)."],
+  [/^No network/i, "There is no network right now. The links wait and go on by themselves."],
+  [/cannot resolve/i, "This site was not found. Check the address for typos."],
+  [/private|login|log in|sign in|not available|removed|deleted|404/i, "The video is private, deleted or not reachable without logging in."],
+  [/^Speech not read/i, "The speech model could not be loaded or ran out of memory. unsaid tries again by itself."],
   [/unsupported|no supported video|extractor/i, "The site changed or is not supported. Updating yt-dlp often helps (see Troubleshooting in the README)."],
   [/memory|killed|MemoryError/i, "The worker ran out of memory. Give Docker more memory or use a smaller model."],
   [/timed? ?out|timeout|connection/i, "The connection failed. Retry later."],
@@ -112,7 +114,7 @@ function row(j) {
     body.append(bar);
   }
   if (j.error && j.state !== "done") {
-    body.append(el("p", j.error + " (attempt " + j.attempts + ")", "jn-row__error"));
+    body.append(el("p", j.error + (j.attempts ? " (attempt " + j.attempts + ")" : ""), "jn-row__error"));
     if (hint(j.error)) body.append(el("p", hint(j.error), "jn-row__hint"));
   }
   li.append(body);
