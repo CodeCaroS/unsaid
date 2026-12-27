@@ -612,8 +612,11 @@ def test_a_video_without_its_speech_is_marked_and_can_be_read_again(client, tmp_
     assert client.post("/api/jobs/1/again").status_code == 403
     assert client.post("/api/jobs/1/again", headers=H).status_code == 200
     assert client.get("/api/library").json()["items"] == []
-    assert client.get("/api/status").json()["counts"]["pending"] == 1
+    assert client.get("/api/status").json()["jobs"][0]["again"] is True
     assert client.post("/api/jobs/1/again", headers=H).status_code == 409
+    assert client.delete("/api/jobs/1", headers=H).status_code == 200  # only takes the second reading back
+    assert len(client.get("/api/library").json()["items"]) == 1
+    assert client.post("/api/jobs/1/again", headers=H).status_code == 200
     # read again under the same name: the page shows the new result, not the remembered one
     del d["meta"]["transcript_error"]
     res.write_text(json.dumps(d))

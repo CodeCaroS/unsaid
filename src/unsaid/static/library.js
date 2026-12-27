@@ -150,6 +150,7 @@ function finds(it) {
     note.append(el("span", "Speech not read", "jn-status jn-status--failed"),
       it.finds.length ? " These texts were on screen. They may also have been said." : " No text on screen either.");
     wrap.append(note);
+    if (it.error && !it.error.startsWith("Speech not read")) wrap.append(el("p", "Reading it again failed: " + it.error, "speech-error"));
     if (!it.finds.length) return wrap;
   }
   if (!it.finds.length) { wrap.append(el("p", "Nothing only shown: everything on screen was also said.", "quiet")); return wrap; }
@@ -229,7 +230,7 @@ function actions(it, isRead) {
       const r = await fetch("/api/jobs/" + it.id + "/again", {method: "POST", headers: {"X-Unsaid": "1"}}).catch(() => null);
       if (!r?.ok) { toast("Could not put it back into the queue"); return; }
       const next = found[found.indexOf(it) + 1] || found[found.indexOf(it) - 1];
-      items = items.filter(x => x.id !== it.id); draw(); toast("Back in the queue");
+      setRead(it.id, false); items = items.filter(x => x.id !== it.id); draw(); toast("Back in the queue");
       (next && document.querySelector(`[data-key="read-${next.id}"]`) || $("q")).focus();
       document.dispatchEvent(new CustomEvent("unsaid:queued"));
     });

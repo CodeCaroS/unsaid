@@ -654,6 +654,7 @@ def app() -> FastAPI:
                 "attempts": j.attempts,
                 "error": j.error,
                 "title": _info(j)["title"],
+                "again": bool(j.result),
             }
             for j in q.unfinished()
         ]
@@ -678,6 +679,7 @@ def app() -> FastAPI:
                     "finds": info["finds"],
                     "thumb": info["thumb"],
                     "speech_error": info["speech_error"],
+                    "error": j.error,  # why reading it again failed
                 }
             )
         response = JSONResponse({"items": items})
@@ -864,6 +866,8 @@ def app() -> FastAPI:
     @api.delete("/api/jobs/{i:int}")
     def remove(i: int, q: Queue = Depends(queue)):
         j = q.get(i)
+        if j and q.cancel_again(i):  # only the second reading is taken back, not the result
+            return {"ok": True}
         if j is None or not q.remove(i):
             raise HTTPException(409, "Running right now or does not exist")
         _delete_job_files(j)

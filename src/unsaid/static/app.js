@@ -78,6 +78,17 @@ function removeButton(j) {
   return box;
 }
 
+// A finished video that waits to be read again: nothing gets lost, so nothing is asked
+function cancelButton(j) {
+  const b = button("Cancel", "jn-button--quiet jn-button--small",
+                   {"aria-label": "Do not read " + (j.title || "#" + j.id) + " again", "data-key": "remove-" + j.id});
+  b.addEventListener("click", async () => {
+    try { await call("/api/jobs/" + j.id, {method: "DELETE"}); } catch (e) { say(e.message, "error"); return; }
+    say("Back in the library"); await refresh(); $("links").focus();
+  });
+  return b;
+}
+
 function row(j) {
   const li = el("li", undefined, "jn-row");
   const [word, tone] = TAG[j.state];
@@ -91,6 +102,7 @@ function row(j) {
   } else title.textContent = j.title || j.input;
   body.append(title);
   const source = j.state === "running" ? "downloading and reading, this takes about as long as the video"
+    : j.again ? "waits to be read again; its result is back once that is done"
     : j.state === "duplicate" ? "same video as another link in the queue" : url && j.title ? host(url) : "";
   if (source) body.append(el("p", source, "jn-row__source"));
   if (j.state === "running") {
@@ -105,7 +117,7 @@ function row(j) {
   }
   li.append(body);
   const acts = el("div", undefined, "jn-row__actions");
-  if (j.state !== "running") acts.append(removeButton(j));
+  if (j.state !== "running") acts.append(j.again ? cancelButton(j) : removeButton(j));
   li.append(acts);
   return li;
 }

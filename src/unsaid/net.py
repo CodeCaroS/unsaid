@@ -212,6 +212,8 @@ def content_type(url: str, timeout: float = 15) -> str:
 
 _guard_depth = 0
 _hook_installed = False
+_over_time = ""  # why no new connection is allowed any more
+_connections: set[int] = set()  # file descriptors
 _blocked: list[str] = []  # why something was refused, first reason first
 
 # http://…, rtmp://…, and FFmpeg's nested forms such as crypto+https://… or concat:http://…; not file:///…
@@ -246,8 +248,30 @@ def _check_program(args: tuple) -> None:
         _refuse("this video could only be loaded by a separate program, whose connections unsaid cannot check")
 
 
+def _hang_up(minutes: int) -> None:
+    """The time is over: ends every connection from another thread, which wakes up a blocked read.
+
+    By number, because TLS replaces the socket object that was seen connecting."""
+    global _over_time
+    _over_time = f"the download took longer than {minutes} minutes"
+    _blocked.append(_over_time)
+    for fd in list(_connections):
+        with contextlib.suppress(OSError):  # already closed, or not a socket any more
+            sock = socket.socket(fileno=os.dup(fd))
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            finally:
+                sock.close()
+
+
 def _audit(event: str, args: tuple) -> None:
     if _guard_depth == 0:
+        return
+    if event == "socket.connect":
+        if _over_time:
+            _refuse(_over_time)
+        _connections.add(args[0].fileno())
+    if os.environ.get("UNSAID_ALLOW_PRIVATE") == "1":
         return
     if event == "subprocess.Popen":
         _check_program(args)
@@ -267,20 +291,24 @@ def _audit(event: str, args: tuple) -> None:
 
 
 @contextlib.contextmanager
-def guarded() -> Iterator[None]:
+def guarded(deadline: float | None = None) -> Iterator[None]:
     """Refuses every connection to a private or local address inside this block, whoever opens it, and
-    every program that is started with a network address.
+    every program that is started with a network address. After `deadline` seconds all connections are cut, so
+    a server that sends a trickle cannot hold the caller forever.
 
     Raises UnsafeURL at the end if a connection was refused, even when the caller (yt-dlp) wrapped
     the original error into its own exception."""
-    global _guard_depth, _hook_installed
-    if os.environ.get("UNSAID_ALLOW_PRIVATE") == "1":
-        yield
-        return
+    global _guard_depth, _hook_installed, _over_time
     if not _hook_installed:
         sys.addaudithook(_audit)  # audit hooks cannot be removed, so it stays idle outside guarded()
         _hook_installed = True
     _blocked.clear()
+    _connections.clear()
+    _over_time = ""
+    timer = threading.Timer(deadline, _hang_up, (round(deadline / 60),)) if deadline else None
+    if timer:
+        timer.daemon = True
+        timer.start()
     _guard_depth += 1
     try:
         yield
@@ -292,3 +320,5 @@ def guarded() -> Iterator[None]:
         raise
     finally:
         _guard_depth -= 1
+        if timer:
+            timer.cancel()

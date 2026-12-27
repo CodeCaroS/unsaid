@@ -47,6 +47,9 @@ CRASHED = (
     "The other videos go on without it."
 )
 DOWNLOAD_DEADLINE = 2 * 3600  # seconds one video may take to download
+LIVESTREAM = "livestreams are not supported; add the link again once the recording is online"
+# yt-dlp has no data for these, only an error text
+_NOT_LIVE_YET = re.compile(r"live event will begin|premieres in|not currently live", re.IGNORECASE)
 _URL = re.compile(r"https?://[^\s<>\"')\]]+")
 _TIKTOK_HOSTS = ("tiktok.com", "tiktokcdn.com", "tiktokcdn-us.com", "tiktokcdn-eu.com", "tiktokv.com")
 
@@ -260,6 +263,11 @@ class Queue:
             == 1
         )
 
+    def cancel_again(self, i: int) -> bool:
+        """Takes a finished job that waits to be read again out of the queue. Its result is still there."""
+        sql = "UPDATE jobs SET state = 'done', error = NULL WHERE id = ? AND state = 'pending' AND result IS NOT NULL"
+        return self.con.execute(sql, (i,)).rowcount == 1
+
     def fail(self, i: int, error: str) -> None:
         """The job is over. The key is freed: another link to the same video may still work.
 
@@ -314,16 +322,13 @@ def _ytdlp_options(target: Path, **extra) -> dict:
         return f"longer than {max_s} s" if d and d > max_s else None
 
     # max_filesize and too_long only work when the site says how big and how long a video is. These limits
-    # count what really arrives, so a download always ends.
+    # count what really arrives. The time limit is in download().
     sizes: dict[str, int] = {}
-    end = time.monotonic() + DOWNLOAD_DEADLINE
 
     def limits(d: dict) -> None:
         sizes[d.get("filename") or ""] = d.get("downloaded_bytes") or 0
         if sum(sizes.values()) > max_mb * 1024 * 1024:
             raise UnsafeURL(f"the video is larger than {max_mb} MB")
-        if time.monotonic() > end:
-            raise UnsafeURL(f"the download took longer than {DOWNLOAD_DEADLINE // 60} minutes")
 
     opts = {
         "outtmpl": str(target / "%(id)s.%(ext)s"),
@@ -353,7 +358,7 @@ def download(url: str, target: Path, claim: Callable[[str], bool] | None = None)
 
     `claim(key)` is asked before anything big is downloaded; when it returns False, Duplicate is raised."""
     check_url(url)
-    with guarded():
+    with guarded(DOWNLOAD_DEADLINE):
         return _download(url, target, claim or (lambda _key: True))
 
 
@@ -376,6 +381,8 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
             if tid and _no_video_formats(ex):
                 # a slide post without sound, linked as /video/ (#21)
                 return _download_photos(_photo_link(real, tid), tid, target), f"tiktok:{tid}"
+            if _NOT_LIVE_YET.search(str(ex)):
+                raise UnsafeURL(LIVESTREAM) from ex
             if not isinstance((ex.exc_info or (None, None))[1], yt_dlp.utils.UnsupportedError):
                 raise
             if not tid and _serves_pdf(real):  # a PDF behind a link without ".pdf", e.g. arxiv.org/pdf/2401.00001
@@ -389,7 +396,7 @@ def _download(url: str, target: Path, claim: Callable[[str], bool]) -> tuple[Pat
         if info.get("_type") in ("playlist", "multi_video"):
             raise UnsafeURL("playlists and channels are not processed; add the single video links instead")
         if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
-            raise UnsafeURL("livestreams are not supported; add the link again once the recording is online")
+            raise UnsafeURL(LIVESTREAM)
         key = f"{info.get('extractor_key', 'web').lower()}:{info.get('id')}"
         if not claim(key):
             raise Duplicate(key)

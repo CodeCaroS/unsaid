@@ -401,17 +401,13 @@ def test_a_livestream_is_refused_and_the_next_job_starts(q, fake_ytdlp, tmp_path
     assert q.get(2).state == "done"
 
 
-def test_a_download_ends_at_the_limits(tmp_path, monkeypatch):
+def test_a_download_ends_at_the_size_limit(tmp_path, monkeypatch):
     monkeypatch.setenv("UNSAID_MAX_DOWNLOAD_MB", "1")
     (hook,) = jobs._ytdlp_options(tmp_path)["progress_hooks"]
     hook({"filename": "v.mp4", "downloaded_bytes": 700_000})
     hook({"filename": "v.mp4", "downloaded_bytes": 800_000})  # the same file grows
     with pytest.raises(UnsafeURL, match="larger than 1 MB"):  # picture and sound are two files
         hook({"filename": "a.m4a", "downloaded_bytes": 300_000})
-    monkeypatch.setattr(jobs, "DOWNLOAD_DEADLINE", -1)
-    (hook,) = jobs._ytdlp_options(tmp_path)["progress_hooks"]
-    with pytest.raises(UnsafeURL, match="took longer"):
-        hook({"filename": "v.mp4"})
 
 
 @pytest.fixture
@@ -474,3 +470,20 @@ def test_a_failed_second_reading_keeps_the_first_result(q, tmp_path, monkeypatch
     jobs.work(q, out)
     j = q.get(1)
     assert (j.state, j.result) == ("done", before) and "FileNotFoundError" in j.error
+
+
+@pytest.mark.parametrize("text", ["This live event will begin in 3 hours.", "Premieres in 20 minutes"])
+def test_an_announced_stream_is_refused_too(fake_ytdlp, tmp_path, text):
+    import yt_dlp
+
+    _FakeYDL.error = yt_dlp.utils.DownloadError(f"ERROR: [youtube] abc: {text}")
+    with pytest.raises(UnsafeURL, match="livestreams"):
+        jobs._download("https://youtu.be/abc", tmp_path / "m", lambda k: True)
+
+
+def test_reading_again_can_be_taken_back(q, tmp_path):
+    q.add(["https://x/1", "https://x/2"])
+    q.update(1, state="done", result=str(tmp_path / "r.md"))
+    assert not q.cancel_again(1) and not q.cancel_again(2)
+    q.read_again(1)
+    assert q.cancel_again(1) and q.get(1).state == "done" and q.get(2).state == "pending"

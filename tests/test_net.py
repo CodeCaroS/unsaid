@@ -3,6 +3,8 @@
 import socket
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
@@ -161,3 +163,35 @@ def test_a_command_given_as_one_string_is_checked_too():
     with pytest.raises(UnsafeURL):
         net._check_program(("ffmpeg.exe", 'ffmpeg -i "https://a.example/v.m3u8" out.mp4', None, None))
     net._check_program(("ffmpeg.exe", 'ffmpeg -i "file:C:/a b.mp4" out.mp4', None, None))
+
+
+def test_guard_cuts_a_trickle_at_the_deadline(monkeypatch):
+    """One byte now and then never runs into the socket timeout. The caller even tries again."""
+    monkeypatch.setenv("UNSAID_ALLOW_PRIVATE", "1")  # the deadline counts there too
+    server = socket.create_server(("127.0.0.1", 0))
+    over = threading.Event()
+
+    def trickle():
+        con, _ = server.accept()
+        with con:
+            while not over.wait(0.05):
+                try:
+                    con.sendall(b"x")
+                except OSError:
+                    return
+
+    threading.Thread(target=trickle, daemon=True).start()
+    start = time.monotonic()
+    try:
+        with pytest.raises(UnsafeURL, match="took longer"), net.guarded(0.4):
+            first = socket.create_connection(server.getsockname(), timeout=5)
+            sock = socket.socket(fileno=first.detach())  # what TLS does: another object, the same connection
+            sock.settimeout(5)
+            with sock:
+                while sock.recv(1024):
+                    pass
+            socket.create_connection(server.getsockname(), timeout=5)
+    finally:
+        over.set()
+        server.close()
+    assert time.monotonic() - start < 3

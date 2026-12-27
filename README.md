@@ -220,7 +220,7 @@ How to report a vulnerability is described in [SECURITY.md](SECURITY.md).
 | "Refused: … private or local address" | Intended: links into your own network are blocked. Set `UNSAID_ALLOW_PRIVATE=1` only if you trust everyone who can add links. |
 | The worker restarts or stops mid-video | It ran out of memory. Give Docker more memory, or use `UNSAID_MODEL=small`. After three such stops the video is marked as failed and the queue goes on; press *Retry failed* once there is more memory. |
 | "Too many wrong passwords" | Wait a minute, then sign in again. |
-| A card says "Speech not read" | Speech recognition failed three times, most often because the speech model (1.5 GB, loaded once) could not be downloaded or the memory ran out. Its texts are not marked, because nobody knows whether they were said. Check the connection, the disk space and `docker compose logs worker`, then press *Read again* on the card. Videos without a sound track are not affected. |
+| A card says "Speech not read" | Speech recognition failed, also after a pause, most often because the speech model (1.5 GB, loaded once) could not be downloaded or the memory ran out. Its texts are not marked, because nobody knows whether they were said. Check the connection, the disk space and `docker compose logs worker`, then press *Read again* on the card; until there is a new result, the old one is kept. Videos without a sound track are not affected. |
 | Results are missing in `./results` on Linux | The folder must belong to user 10001: `sudo chown 10001 results`. |
 
 ## Without Docker
