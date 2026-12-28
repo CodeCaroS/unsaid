@@ -2,7 +2,7 @@
 # unsaid: web UI (unsaid-web) and worker (unsaid-queue run --watch) from one image.
 
 # ---------------------------------------------------------------- build: dependencies into /app/.venv
-FROM python:3.12-slim-bookworm AS build
+FROM python:3.15-slim-bookworm AS build
 
 RUN pip install --no-cache-dir "uv>=0.11,<0.12"
 ENV UV_COMPILE_BYTECODE=1 \
@@ -26,7 +26,7 @@ ARG YTDLP_UPDATE=0
 RUN if [ "$YTDLP_UPDATE" = "1" ]; then uv pip install --python /app/.venv/bin/python -U yt-dlp; fi
 
 # ---------------------------------------------------------------- runtime: no build tools, no root
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 LABEL org.opencontainers.image.title="unsaid" \
       org.opencontainers.image.description="Pull the text out of videos and images: OCR, transcript, and what is only shown on screen" \
