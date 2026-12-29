@@ -117,6 +117,15 @@ def test_subfolder_is_a_slide_set(tmp_path):
     assert sorted(p.name for p in core.find_media(tmp_path)) == ["clip.mp4", "post1"]
 
 
+def test_photo_post_music_file_is_audio_not_video(tmp_path):
+    (tmp_path / "1.jpg").write_bytes(b"x")
+    (tmp_path / "2.jpg").write_bytes(b"x")
+    (tmp_path / "sound.mp4").write_bytes(b"x")
+    images, audio, videos, _ = core._scan_dir(tmp_path)
+    assert len(images) == 2 and [a.name for a in audio] == ["sound.mp4"] and not videos
+    assert [p.name for p in core.find_media(tmp_path)] == [tmp_path.name]  # one slide set
+
+
 def test_silent_video_keeps_text_cards():
     st = core.ScreenText("4. Prompt caching", 0.0, 10.0, 0.99, 0.4, None, "text", False, 0, busy=True)
     assert not core._is_overlay(st)  # with speech: a page shown, not an overlay
