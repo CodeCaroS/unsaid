@@ -398,6 +398,11 @@ def _scan_dir(d: Path):
         for group, exts in ((images, IMAGE), (audio, AUDIO), (videos, VIDEO), (pdfs, PDF)):
             if ext in exts:
                 group.append(f)
+    if images:
+        # photo posts ship their background music as an audio-only "sound.mp4": it is the track, not a video
+        music = [v for v in videos if v.stem.lower() == "sound"]
+        if music and len(videos) == len(music):
+            audio, videos = audio + music, []
     return images, audio, videos, pdfs
 
 
